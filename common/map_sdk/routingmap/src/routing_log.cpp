@@ -3,7 +3,7 @@
 
 #include "routingmap/routing_log.h"
 
-#if defined(WIN32) || defined(WIN64)
+#if defined(_WIN32)
 #  include <direct.h>
 #  define GETCWD _getcwd
 #else

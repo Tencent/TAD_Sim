@@ -80,25 +80,20 @@ HadmapSvr核心Api
 ## 2.3.2 获取多组车道中心线
 | 总体说明 |||||
 | :- | :- | :-: | :- | :-: |
-| 目标 | 获取以center为圆心（经纬度），radius为半径（km）范围内的车道中心线 ||||
+| 目标 | 查询以 center 为中心的经纬度包围盒内的车道中心线。经纬度两个方向均使用 radius / 111300 度作为半边长。 ||||
 | API |  int getLanes(txMapHandle* pHandle, const hadmap::txPoint& center,const double& radius,hadmap::txLanes& lanes); ||||
 | 参数值 | 类型 | 必填项 | 说明 ||
 | pHandle | txMapHandle* | Y | 数据访问指针 |
 | center | const hadmap::txPoint& | Y | 指定经纬度位置 |
-| radius | const double& | Y | 经纬度半径 |
-| lanePtr |hadmap::txLanes& lanes | Y | 查询到的多组车道中心线指针数列 |
+| radius | const double& | Y | 用于换算包围盒半边长的距离，单位为米 |
+| lanes | hadmap::txLanes& | Y | 查询到的车道中心线 |
 | <b>示例</b> |||||
 ```c++
   //获取多组车道中心线
   hadmap::txPoint center(113.481715596,23.026869, -100000);
-  double radius = 5；
-  hadmap::txLanes& lanes；
-  hadmap::getLanes(
-  	pHandle, \
-  	center, \
-  	radius，\
-    lanes
-  );
+  double radius = 5.0;
+  hadmap::txLanes lanes;
+  hadmap::getLanes(pHandle, center, radius, lanes);
 ```
 
 ## 2.4 获取路口连接线

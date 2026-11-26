@@ -38,7 +38,5 @@ class SearchFactory {
   // Delete the copy constructor
   SearchFactory(const SearchFactory&) = delete;
 
-  // Singleton instance of SearchFactory
-  static SearchFactory* ins;
 };
 }  // namespace hadmap

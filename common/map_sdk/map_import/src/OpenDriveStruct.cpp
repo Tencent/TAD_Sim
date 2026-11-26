@@ -92,7 +92,7 @@ bool ODHeader::parse(XMLElement* element) {
     date = element->Attribute("date");
   }
   XMLElement* geo_ref = element->FirstChildElement("geoReference");
-  if (geo_ref) coord_str = geo_ref->GetText();
+  if (geo_ref && geo_ref->GetText()) coord_str = geo_ref->GetText();
 
   return true;
 }

@@ -62,11 +62,11 @@ bool LocalSearch::connSuccess() { return dbPtr != NULL; }
 bool LocalSearch::saveMap(const int type, std::string filePath) {
   if (MAP_DATA_TYPE(type) == OPENDRIVE) {
     OpenDriveOutput outPut;
+    if (!outPut.initFilePath(filePath.c_str(), true) || !outPut.insertHeader(hadmap::txPoint())) return false;
     hadmap::txRoads _roads;
-    getRoads(true, _roads);
+    const int roadStatus = getRoads(true, _roads);
+    if (roadStatus != TX_HADMAP_DATA_OK && roadStatus != TX_HADMAP_DATA_EMPTY) return false;
     if (_roads.size() > 0) {
-      outPut.initFilePath(filePath.c_str());
-      outPut.insertHeader(hadmap::txPoint());
       for (auto it : _roads) {
         // get fromroads and to roads
         hadmap::txLaneLinks links;
@@ -96,17 +96,22 @@ bool LocalSearch::saveMap(const int type, std::string filePath) {
     hadmap::txLaneLinks links;
     roadpkid from_id = ROAD_PKID_INVALID;
     roadpkid to_id = ROAD_PKID_INVALID;
-    getLaneLinks(from_id, to_id, links);
+    const int linkStatus = getLaneLinks(from_id, to_id, links);
+    if (linkStatus != TX_HADMAP_DATA_OK && linkStatus != TX_HADMAP_DATA_EMPTY) return false;
     outPut.insertLaneLinks(links);
     // objects
-    hadmap::txObjects _objects;
     std::vector<txLaneId> laneids;
     std::vector<OBJECT_TYPE> types;
     hadmap::txObjects objects;
-    getObjects(laneids, types, objects);
+    const int objectStatus = getObjects(laneids, types, objects);
+    if (objectStatus != TX_HADMAP_DATA_OK && objectStatus != TX_HADMAP_DATA_EMPTY) return false;
     outPut.insertObjects(objects, _roads);
+    const bool saved = outPut.saveFile(filePath.c_str()) == tinyxml2::XML_SUCCESS;
+    optInfo = saved ? "OpenDRIVE export complete" : "Could not write OpenDRIVE map: " + filePath;
+    return saved;
   }
-  return true;
+  optInfo = "Unsupported map export format";
+  return false;
 }
 
 std::string LocalSearch::getLastOptInfo() { return optInfo; }

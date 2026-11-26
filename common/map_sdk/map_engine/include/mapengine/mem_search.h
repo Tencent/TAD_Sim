@@ -2,6 +2,7 @@
 //
 
 #pragma once
+#include <mutex>
 
 #include "OpenDriveOutput.h"
 #include "mapengine/engine_defs.h"
@@ -296,6 +297,7 @@ class MemSearch : public SearchInterface {
   std::string optInfo;
   // A pointer to a txMap object
   txMapPtr mapPtr;
+  std::mutex editMutex;
   // Opendrive output
   std::shared_ptr<hadmap::OpenDriveOutput> mOutPtr = NULL;
 };

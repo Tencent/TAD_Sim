@@ -7,11 +7,13 @@
 #include "mapengine/search_interface.h"
 
 #include <algorithm>
+#include <cmath>
 #include <ctime>
 #include <exception>
 #include <functional>
 #include <map>
 #include <set>
+#include "common/log.h"
 #include "structs/hadmap_curve.h"
 
 namespace hadmap {
@@ -41,59 +43,56 @@ struct EnvelopeSafeDetect {
   // @param envelope: The envelope to check
   // @param funcName: The function name for error message
   EnvelopeSafeDetect(txMapHandle* pHandle, const hadmap::PointVec& envelope, const std::string& funcName) {
-    if (envelope[0].x > envelope[1].x || envelope[0].y > envelope[1].y) {
+    if (envelope.size() != 2 || envelope[0].x > envelope[1].x || envelope[0].y > envelope[1].y) {
       throw std::runtime_error(funcName + " by envelope error, envelope error");
     }
   }
 };
 
-int hadmapConnect(const char* fileInfo, const MAP_DATA_TYPE& type, txMapHandle** ppHandle) {
-  if ((*ppHandle) != NULL) delete (*ppHandle);
-  (*ppHandle) = new txMapHandle;
-  (*ppHandle)->dataType = type;
-  (*ppHandle)->searchPtr = SearchFactory::getInstance()->getSearchInterface(type, fileInfo, true);
-  if ((*ppHandle)->searchPtr->connSuccess()) {
-    return TX_HADMAP_HANDLE_OK;
-  } else {
-    delete (*ppHandle);
-    (*ppHandle) = NULL;
+template <typename MakeSearch>
+static int connectMap(const char* fileInfo, MAP_DATA_TYPE type, txMapHandle** ppHandle, MakeSearch makeSearch) {
+  if (!ppHandle || !fileInfo || !*fileInfo) return TX_HADMAP_PARAM_ERROR;
+  hadmapClose(ppHandle);
+  ISearchPtr search;
+  try {
+    search = makeSearch();
+  } catch (const std::exception& error) {
+    txlog::warning("Failed to load map " + std::string(fileInfo) + ": " + error.what());
     return TX_HADMAP_HANDLE_ERROR;
   }
+  if (!search) return TX_HADMAP_DATA_NOT_SUPPORT;
+  if (!search->connSuccess()) {
+    txlog::warning("Failed to load map " + std::string(fileInfo) + ": " + search->getLastOptInfo());
+    return TX_HADMAP_HANDLE_ERROR;
+  }
+  std::unique_ptr<txMapHandle> handle(new txMapHandle);
+  handle->dataType = type;
+  handle->searchPtr = std::move(search);
+  *ppHandle = handle.release();
+  return TX_HADMAP_HANDLE_OK;
+}
+
+int hadmapConnect(const char* fileInfo, const MAP_DATA_TYPE& type, txMapHandle** ppHandle) {
+  return hadmapConnect(fileInfo, type, ppHandle, true);
 }
 
 int hadmapConnect(const char* fileInfo, const MAP_DATA_TYPE& type, txMapHandle** ppHandle, bool doubleRoad) {
-  if ((*ppHandle) != NULL) delete (*ppHandle);
-  (*ppHandle) = new txMapHandle;
-  (*ppHandle)->dataType = type;
-  (*ppHandle)->searchPtr = SearchFactory::getInstance()->getSearchInterface(type, fileInfo, doubleRoad);
-  if ((*ppHandle)->searchPtr->connSuccess()) {
-    return TX_HADMAP_HANDLE_OK;
-  } else {
-    delete (*ppHandle);
-    (*ppHandle) = NULL;
-    return TX_HADMAP_HANDLE_ERROR;
-  }
+  return connectMap(fileInfo, type, ppHandle, [&] {
+    return SearchFactory::getInstance()->getSearchInterface(type, fileInfo, doubleRoad);
+  });
 }
 
 int hadmapConnect(
     const char* fileInfo,
     std::vector<std::tuple<hadmap::txPoint /*left_bottom*/, hadmap::txPoint /*right_top*/>> map_range_list,
     const MAP_DATA_TYPE& type, txMapHandle** ppHandle) {
-  if ((*ppHandle) != NULL) delete (*ppHandle);
-  (*ppHandle) = new txMapHandle;
-  (*ppHandle)->dataType = type;
-  (*ppHandle)->searchPtr = SearchFactory::getInstance()->getSearchAreaInterface(type, fileInfo, map_range_list);
-  if ((*ppHandle)->searchPtr->connSuccess()) {
-    return TX_HADMAP_HANDLE_OK;
-  } else {
-    delete (*ppHandle);
-    (*ppHandle) = NULL;
-    return TX_HADMAP_HANDLE_ERROR;
-  }
+  return connectMap(fileInfo, type, ppHandle, [&] {
+    return SearchFactory::getInstance()->getSearchAreaInterface(type, fileInfo, std::move(map_range_list));
+  });
 }
 
 TXSIMMAP_API int hadmapSave(txMapHandle* ppHandle) {
-  if ((ppHandle) == NULL) {
+  if (!ppHandle || !ppHandle->searchPtr) {
     return TX_HADMAP_HANDLE_ERROR;
   }
   if (true == ppHandle->searchPtr->save()) return 0;
@@ -109,9 +108,10 @@ int hadmapClose(txMapHandle** ppHandle) {
 }
 
 int hadmapOutput(const char* fileInfo, const MAP_DATA_TYPE& type, txMapHandle* ppHandle) {
-  if ((ppHandle) == NULL) {
+  if (!ppHandle || !ppHandle->searchPtr) {
     return TX_HADMAP_HANDLE_ERROR;
   }
+  if (!fileInfo || !*fileInfo) return TX_HADMAP_PARAM_ERROR;
   if (true == ppHandle->searchPtr->saveMap(type, fileInfo)) return 0;
   return -1;
 }
@@ -153,6 +153,7 @@ int getLanes(txMapHandle* pHandle, const hadmap::PointVec& envelope, hadmap::txL
 
 int getLanes(txMapHandle* pHandle, const hadmap::txPoint& center, const double& radius, hadmap::txLanes& lanes) {
   handleSafeDetect det(pHandle, "getLanes by center & radius");
+  if (!std::isfinite(radius) || radius < 0) return TX_HADMAP_PARAM_ERROR;
 
   double deg = radius / 111300;
   hadmap::PointVec envelope;

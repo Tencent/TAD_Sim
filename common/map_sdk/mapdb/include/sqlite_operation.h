@@ -6,11 +6,12 @@
 #include "db_operation.h"
 
 #include <memory>
+#include <functional>
 
 struct sqlite3;
 
 namespace hadmap {
-class sqliteOperation : public dbOperation {
+class TXSIMMAP_API sqliteOperation : public dbOperation {
  private:
   sqlite3* dbPtr;
   void* dbCache;
@@ -28,6 +29,8 @@ class sqliteOperation : public dbOperation {
   bool initialize();
 
   bool close();
+
+  bool writeTransaction(const std::function<bool()>& write);
 
   bool isTadsimSqlite();
 

@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.0)
 project(mapimport)
 
+if(MSVC)
+  add_compile_options(/utf-8)
+endif()
+
 set(datamodel_SOURCE_DIR "../datamodel")
 
 if(PROJ_NEW_API)

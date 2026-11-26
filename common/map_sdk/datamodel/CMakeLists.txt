@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.0)
 project(datamodel)
 
+if(MSVC)
+  add_compile_options(/utf-8)
+endif()
+
 set(CPPLIB "")
 
 if(WIN32)

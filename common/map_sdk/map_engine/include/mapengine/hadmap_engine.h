@@ -36,7 +36,7 @@ TXSIMMAP_API int hadmapConnect(const char* fileInfo, const MAP_DATA_TYPE& type, 
 // ranges
 // @param type: The type of map
 // @param ppHandle: The returned map handle, used for subsequent operations
-// @return: The result of the function execution, 0 indicates success, and other values indicate errors
+// @return: TX_HADMAP_HANDLE_OK on success or an error from hadmap_codes.h
 TXSIMMAP_API int hadmapConnect(
     const char* fileInfo,
     std::vector<std::tuple<hadmap::txPoint /*left_bottom*/, hadmap::txPoint /*right_top*/>> map_range_list,

@@ -966,8 +966,12 @@ bool txMap::MapData::insertJunction(const txJunctionPtr& juncPtr) {
 
 bool txMap::MapData::updateRoad(const txRoadPtr roadPtr) {
   if (!roadPtr || roadPtr->getSections().size() == 0) return false;
-  if (false == removeRoad(roadPtr->getId(), false)) return false;
-  if (false == insertRoad(roadPtr)) return false;
+  txRoadPtr previous;
+  if (!getRoadById(roadPtr->getId(), previous) || !removeRoad(roadPtr->getId(), false)) return false;
+  if (!insertRoad(roadPtr)) {
+    insertRoad(previous);
+    return false;
+  }
   return true;
 }
 
@@ -1797,16 +1801,17 @@ bool txMap::MapData::removeRoad(roadpkid roadId, bool related) {
     roadgeomIdEx.getData2Geom(roadId, curLaneGeomIds);
   }
 
-  // remove related objects
-  std::vector<objectpkid> relatedObjs;
-  {
-    mutexlock lck(roaddataMutex);
-    if (roadRelObjects.find(roadId) != roadRelObjects.end()) {
-      relatedObjs.assign(roadRelObjects[roadId].begin(), roadRelObjects[roadId].end());
-      roadRelObjects.erase(roadId);
+  if (related) {
+    std::vector<objectpkid> relatedObjs;
+    {
+      mutexlock lck(roaddataMutex);
+      if (roadRelObjects.find(roadId) != roadRelObjects.end()) {
+        relatedObjs.assign(roadRelObjects[roadId].begin(), roadRelObjects[roadId].end());
+        roadRelObjects.erase(roadId);
+      }
     }
+    removeObjects(relatedObjs);
   }
-  removeObjects(relatedObjs);
 
   // remove related lanelinks
   if (false) {
@@ -2082,11 +2087,21 @@ bool txMap::insertJunctions(const txJunctions& juncs) {
 bool txMap::updateRoad(const txRoadPtr& road) { return instancePtr->updateRoad(road); }
 // update roads
 bool txMap::updateRoads(const txRoads& roads) {
-  bool r = false;
-  for (auto roadPtr : roads) {
-    r |= updateRoad(roadPtr);
+  if (roads.empty()) return false;
+  txRoads previous;
+  previous.reserve(roads.size());
+  for (const auto& road : roads) {
+    if (!road || road->getSections().empty()) return false;
+    auto existing = getRoadById(road->getId());
+    if (!existing) return false;
+    previous.push_back(std::move(existing));
   }
-  return r;
+  for (size_t i = 0; i < roads.size(); ++i) {
+    if (updateRoad(roads[i])) continue;
+    while (i > 0) updateRoad(previous[--i]);
+    return false;
+  }
+  return true;
 }
 //
 // update lanelinks

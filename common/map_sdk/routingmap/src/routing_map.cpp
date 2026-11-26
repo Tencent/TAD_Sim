@@ -89,33 +89,28 @@ struct RoutingMap::RoutingMapData {
     }
     fin.close();
 
-    if (TX_HADMAP_HANDLE_OK == hadmapConnect(dbPath.c_str(), map_data_type, &pHandle)) {
-      // if ( TX_HADMAP_HANDLE_OK == hadmapConnect( dbPath.c_str(), REMOTE, &pHandle ) )
-#ifdef DRIVING_TRACE_ON
-      driving_trace_on_ = true;
-#endif
-      mapProxyPtr.reset(new txMapProxy(mapGeomCoordType));
-
-      idGenPtr.reset(new IdGenerator(pHandle));
-
-      routingReqPtr.reset(new RoutingRequest(idGenPtr));
-      routingReqPtr->init(pHandle, dbPath);
-
-      mapLoadPtr.reset(new MapDataLoad(pHandle, idGenPtr));
-
-      dtPtr.reset(new DrivingTrack(mapProxyPtr));
-
-      searchT = std::thread(&RoutingMapData::loadDataProc, this);
-
-      RoutingLog::getInstance()->init("routing.log");
-    } else {
-      std::cout << dbPath << std::endl;
-      pHandle = NULL;
+    if (TX_HADMAP_HANDLE_OK != hadmapConnect(dbPath.c_str(), map_data_type, &pHandle)) {
+      throw std::runtime_error("Failed to load routing map: " + dbPath);
     }
+    std::unique_ptr<txMapHandle, void (*)(txMapHandle*)> handle(pHandle, [](txMapHandle* map) {
+      hadmapClose(&map);
+    });
+#ifdef DRIVING_TRACE_ON
+    driving_trace_on_ = true;
+#endif
+    mapProxyPtr.reset(new txMapProxy(mapGeomCoordType));
+    idGenPtr.reset(new IdGenerator(pHandle));
+    routingReqPtr.reset(new RoutingRequest(idGenPtr));
+    routingReqPtr->init(pHandle, dbPath);
+    mapLoadPtr = std::make_shared<MapDataLoad>(pHandle, idGenPtr);
+    handle.release();
+    dtPtr.reset(new DrivingTrack(mapProxyPtr));
+    RoutingLog::getInstance()->init("routing.log");
+    searchT = std::thread(&RoutingMapData::loadDataProc, this);
   }
 
   ~RoutingMapData() {
-    loadingQueue.push(std::make_shared<ExitInfo>());
+    loadingQueue.stop();
     if (searchT.joinable()) searchT.join();
   }
 

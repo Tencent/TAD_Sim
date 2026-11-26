@@ -4,7 +4,6 @@
 #include "mapengine/mem_search.h"
 #include <iostream>
 #include "common/map_util.h"
-#include "db_factory.h"
 #include "mapengine/hadmap_codes.h"
 #include "mapengine/remote_search.h"
 #include "sqlite_operation.h"
@@ -15,8 +14,6 @@ namespace hadmap {
 #define COPY_BOUNDARY(origin_ptr) std::make_shared<txLaneBoundary>(txLaneBoundary(*origin_ptr))
 
 #define COPY_SECTION(origin_ptr) std::make_shared<txSection>(txSection(*origin_ptr))
-
-#define COPY_ROAD(origin_ptr) std::make_shared<txRoad>(txRoad(*origin_ptr))
 
 #define COPY_LINK(origin_ptr) std::make_shared<txLaneLink>(txLaneLink(*origin_ptr))
 
@@ -29,22 +26,21 @@ MemSearch::~MemSearch() {}
 bool MemSearch::connSuccess() { return mapPtr != NULL; }
 
 bool MemSearch::initFile(const std::string& filePath) {
-  if (mOutPtr == NULL) {
-    mOutPtr = std::make_shared<hadmap::OpenDriveOutput>();
-    mOutPtr->initFilePath(filePath.c_str());
-  }
+  mOutPtr = std::make_shared<hadmap::OpenDriveOutput>();
   mapfilePath = filePath;
-  return true;
+  return mOutPtr->initFilePath(mapfilePath.c_str());
 }
 
 bool MemSearch::saveMap(const int type, std::string filePath) {
+  std::lock_guard<std::mutex> lock(editMutex);
+  if (!mapPtr) return false;
   if (MAP_DATA_TYPE(type) == SQLITE) {
-    dbOperation* dbPtr = dbFactory::getInstance()->getSqliteOp(filePath);
-    if (dbPtr == nullptr) {
+    sqliteOperation db(filePath);
+    if (!db.connect() || !db.initialize()) {
+      optInfo = "Could not open export database: " + filePath;
       return false;
     }
-    if (dbPtr->connect() && dbPtr->initialize()) {
-      optInfo = std::string("Load DB successful");
+    const bool saved = db.writeTransaction([&] {
       tx_task_t task;
       task.pkid = 1;
       memcpy(task.name, kTadsimXodr, strlen(kTadsimXodr) + 1);
@@ -62,7 +58,7 @@ bool MemSearch::saveMap(const int type, std::string filePath) {
       // save boundarys;
       std::cout << "save task" << std::endl;
       t_tasks.push_back(task);
-      dbPtr->insertTasks(t_tasks);
+      if (!db.insertTasks(t_tasks)) return false;
       std::cout << "save boundarys" << std::endl;
       txLaneBoundaries boundarys;
       bool bRet = mapPtr->getBoundaries(boundarys);
@@ -78,7 +74,7 @@ bool MemSearch::saveMap(const int type, std::string filePath) {
           boundary.srs = 4326;
           t_boundary.push_back(boundary);
         }
-        dbPtr->insertLaneBoundaries(t_boundary);
+        if (!db.insertLaneBoundaries(t_boundary)) return false;
       }
       std::cout << "save roads" << std::endl;
       // save roads
@@ -90,10 +86,11 @@ bool MemSearch::saveMap(const int type, std::string filePath) {
           tx_road_t roat_t = (*it)->getTxData();
           roat_t.srs = 4326;
           roat_t.pkid = (*it)->getId();
+          roat_t.task_pkid = t_tasks.front().pkid;
           roat_t.section_num = (*it)->getSections().size();
           t_roads.push_back(roat_t);
         }
-        dbPtr->insertRoads(t_roads);
+        if (!db.insertRoads(t_roads)) return false;
       }
       std::cout << "save lanes" << std::endl;
       // save lanes
@@ -106,7 +103,7 @@ bool MemSearch::saveMap(const int type, std::string filePath) {
           lane.srs = 4326;
           t_lanes.push_back(lane);
         }
-        dbPtr->insertLanes(t_lanes);
+        if (!db.insertLanes(t_lanes)) return false;
       }
       std::cout << "save lanelinks" << std::endl;
       // save laneLink
@@ -117,7 +114,7 @@ bool MemSearch::saveMap(const int type, std::string filePath) {
         for (auto it = lanelinks.begin(); it != lanelinks.end(); it++) {
           t_lanelink.push_back((*it)->getTxData());
         }
-        dbPtr->insertLaneLinks(t_lanelink);
+        if (!db.insertLaneLinks(t_lanelink)) return false;
       }
       std::cout << "save objects" << std::endl;
       // save objects
@@ -138,9 +135,8 @@ bool MemSearch::saveMap(const int type, std::string filePath) {
             t_geoms_vecs.push_back(itGeom->getTxData());
           }
         }
-        dbPtr->insertObjects(t_object);
-        dbPtr->insertOdObjects(t_od_object);
-        dbPtr->insertObjectGeoms(t_geoms_vecs);
+        if (!db.insertObjects(t_object) || !db.insertOdObjects(t_od_object) ||
+            !db.insertObjectGeoms(t_geoms_vecs)) return false;
         for (auto it = objects.begin(); it != objects.end(); it++) {
           int nGeomSize = (*it)->getGeomSize();
           for (int i = 0; i < nGeomSize; i++) {
@@ -152,21 +148,23 @@ bool MemSearch::saveMap(const int type, std::string filePath) {
             t_rel_geom_objects_vec.push_back(object_rel);
           }
         }
-        dbPtr->insertObjectGeomRels(t_rel_geom_objects_vec);
+        if (!db.insertObjectGeomRels(t_rel_geom_objects_vec)) return false;
       }
       return true;
-    } else {
-      dbFactory::getInstance()->releaseDB(&dbPtr);
-      dbPtr = NULL;
-      return false;
-    }
+    });
+    optInfo = saved ? "SQLite export complete" : "Could not write map to database: " + filePath;
+    return saved;
   } else if (MAP_DATA_TYPE(type) == OPENDRIVE) {
-    initFile(filePath);
+    if (mOutPtr && mOutPtr->getIsInit()) {
+      const bool saved = mOutPtr->saveFile(filePath.c_str()) == tinyxml2::XML_SUCCESS;
+      optInfo = saved ? "OpenDRIVE export complete" : "Could not write OpenDRIVE map: " + filePath;
+      return saved;
+    }
     OpenDriveOutput outPut;
+    if (!outPut.initFilePath(filePath.c_str(), true) || !outPut.insertHeader(mapPtr->getRefPoint())) return false;
     hadmap::txRoads _roads;
     getRoads(true, _roads);
     if (_roads.size() > 0) {
-      outPut.initFilePath(filePath.c_str());
       for (auto it : _roads) {
         // get fromroads and to roads
         hadmap::txLaneLinks links;
@@ -201,25 +199,24 @@ bool MemSearch::saveMap(const int type, std::string filePath) {
       outPut.insertLaneLinks(links);
     }
     // objects
-    hadmap::txObjects _objects;
     std::vector<txLaneId> laneids;
     std::vector<OBJECT_TYPE> types;
     hadmap::txObjects objects;
-    if (objects.size() > 0) {
-      getObjects(laneids, types, objects);
+    if (getObjects(laneids, types, objects) == TX_HADMAP_DATA_OK) {
       outPut.insertObjects(objects, _roads);
     }
-    outPut.saveFile(filePath.c_str());
-    return true;
+    return outPut.saveFile(filePath.c_str()) == tinyxml2::XML_SUCCESS;
   }
+  optInfo = "Unsupported map export format";
+  return false;
 }
 
 bool MemSearch::save() {
-  if (mOutPtr->getIsInit()) {
-    mOutPtr->saveFile(mapfilePath.c_str());
-    return true;
-  }
-  return false;
+  std::lock_guard<std::mutex> lock(editMutex);
+  const bool saved = mOutPtr && mOutPtr->getIsInit() &&
+                     mOutPtr->saveFile(mapfilePath.c_str()) == tinyxml2::XML_SUCCESS;
+  optInfo = saved ? "OpenDRIVE save complete" : "Could not save OpenDRIVE map: " + mapfilePath;
+  return saved;
 }
 
 std::string MemSearch::getLastOptInfo() { return optInfo; }
@@ -422,7 +419,7 @@ int MemSearch::getRoad(const roadpkid& roadId, const bool& wholeData, txRoadPtr&
   if (mem_road_ptr == NULL) {
     return TX_HADMAP_DATA_EMPTY;
   } else {
-    roadPtr = COPY_ROAD(mem_road_ptr);
+    roadPtr = std::make_shared<txRoad>(*mem_road_ptr, wholeData);
     roadPtr->bindRoadPtr();
     return TX_HADMAP_DATA_OK;
   }
@@ -436,7 +433,7 @@ int MemSearch::getRoads(const PointVec& envelope, const bool& wholeData, txRoads
 
   roads.clear();
   for (auto& road_ptr : mem_roads) {
-    roads.push_back(COPY_ROAD(road_ptr));
+    roads.push_back(std::make_shared<txRoad>(*road_ptr, wholeData));
     roads.back()->bindRoadPtr();
   }
   return roads.empty() ? TX_HADMAP_DATA_EMPTY : TX_HADMAP_DATA_OK;
@@ -464,7 +461,7 @@ int MemSearch::getRoads(const bool& wholeData, txRoads& roads) {
 
   roads.clear();
   for (auto& road_ptr : mem_roads) {
-    roads.push_back(COPY_ROAD(road_ptr));
+    roads.push_back(std::make_shared<txRoad>(*road_ptr, wholeData));
     roads.back()->bindRoadPtr();
   }
   return roads.empty() ? TX_HADMAP_DATA_EMPTY : TX_HADMAP_DATA_OK;
@@ -849,6 +846,13 @@ int MemSearch::getJunction(junctionpkid jid, hadmap::txJunctionPtr& junction) {
 }
 
 int MemSearch::insertRoads(const hadmap::txRoads& roads) {
+  std::lock_guard<std::mutex> lock(editMutex);
+  if (!mOutPtr || !mOutPtr->getIsInit()) return TX_HADMAP_DATA_NOT_SUPPORT;
+  std::unordered_set<roadpkid> ids;
+  for (const auto& road : roads) {
+    if (!road || road->getSections().empty() || mapPtr->getRoadById(road->getId()) ||
+        !ids.insert(road->getId()).second) return TX_HADMAP_DATA_ERROR;
+  }
   if (true == mapPtr->insertRoads(roads)) {
     mOutPtr->insertRoads(roads);
     return TX_HADMAP_OK;
@@ -857,23 +861,39 @@ int MemSearch::insertRoads(const hadmap::txRoads& roads) {
 }
 
 int MemSearch::updateRoads(const hadmap::txRoads& roads) {
+  std::lock_guard<std::mutex> lock(editMutex);
+  if (!mOutPtr || !mOutPtr->getIsInit()) return TX_HADMAP_DATA_NOT_SUPPORT;
+  txRoads previous;
+  std::unordered_set<roadpkid> ids;
+  for (const auto& road : roads) {
+    if (!road || !ids.insert(road->getId()).second) return TX_HADMAP_DATA_ERROR;
+    auto existing = mapPtr->getRoadById(road->getId());
+    if (!existing) return TX_HADMAP_DATA_ERROR;
+    previous.push_back(std::move(existing));
+  }
   if (true == mapPtr->updateRoads(roads)) {
-    mOutPtr->updateRoads(roads);
-    return TX_HADMAP_OK;
+    if (mOutPtr->updateRoads(roads)) return TX_HADMAP_OK;
+    mapPtr->updateRoads(previous);
   }
   return TX_HADMAP_DATA_ERROR;
 }
 
 int MemSearch::deleteRoads(const hadmap::txRoads& roads) {
+  std::lock_guard<std::mutex> lock(editMutex);
+  if (!mOutPtr || !mOutPtr->getIsInit()) return TX_HADMAP_DATA_NOT_SUPPORT;
   std::vector<roadpkid> roadids;
-  for (auto it : roads) {
-    mOutPtr->deleteRoads(roads);
-    roadids.push_back(it->getId());
+  std::unordered_set<roadpkid> ids;
+  for (const auto& road : roads) {
+    if (!road || !ids.insert(road->getId()).second || !mapPtr->getRoadById(road->getId()))
+      return TX_HADMAP_DATA_ERROR;
+    roadids.push_back(road->getId());
   }
-  return mapPtr->removeRoads(roadids);
+  if (!mapPtr->removeRoads(roadids)) return TX_HADMAP_DATA_ERROR;
+  return mOutPtr->deleteRoads(roads) ? TX_HADMAP_OK : TX_HADMAP_DATA_ERROR;
 }
 
 int MemSearch::insertLaneLinks(const hadmap::txLaneLinks& lanelinks) {
+  if (!mOutPtr || !mOutPtr->getIsInit()) return TX_HADMAP_DATA_NOT_SUPPORT;
   for (auto& it : lanelinks) {
     std::vector<lanelinkpkid> _tmp;
     _tmp.push_back(it->getId());
@@ -891,12 +911,13 @@ int MemSearch::insertLaneLinks(const hadmap::txLaneLinks& lanelinks) {
 }
 
 int MemSearch::updateLaneLinks(const hadmap::txLaneLinks& lanelinks) {
-  deleteLaneLinks(lanelinks);
-  insertLaneLinks(lanelinks);
-  return TX_HADMAP_OK;
+  const int result = deleteLaneLinks(lanelinks);
+  if (result != TX_HADMAP_OK) return result;
+  return insertLaneLinks(lanelinks);
 }
 
 int MemSearch::deleteLaneLinks(const hadmap::txLaneLinks& lanelinks) {
+  if (!mOutPtr || !mOutPtr->getIsInit()) return TX_HADMAP_DATA_NOT_SUPPORT;
   std::vector<lanelinkpkid> ids;
   for (auto it : lanelinks) {
     ids.push_back(it->getId());
@@ -944,9 +965,11 @@ int MemSearch::getHeader(hadmap::txOdHeaderPtr& header) {
 }
 
 int MemSearch::insertObjects(const hadmap::txObjects& objects) {
+  std::lock_guard<std::mutex> lock(editMutex);
+  if (!mOutPtr || !mOutPtr->getIsInit()) return TX_HADMAP_DATA_NOT_SUPPORT;
   if (true == mapPtr->insertObjects(objects)) {
     hadmap::txRoads roads;
-    getRoads(false, roads);
+    getRoads(true, roads);
     mOutPtr->insertObjects(objects, roads);
     return TX_HADMAP_DATA_OK;
   }
@@ -954,13 +977,15 @@ int MemSearch::insertObjects(const hadmap::txObjects& objects) {
 }
 
 int MemSearch::updateObjects(const hadmap::txObjects& objects) {
+  std::lock_guard<std::mutex> lock(editMutex);
+  if (!mOutPtr || !mOutPtr->getIsInit()) return TX_HADMAP_DATA_NOT_SUPPORT;
   std::vector<objectpkid> objectIds;
   for (auto it : objects) {
     objectIds.push_back(it->getId());
   }
   if (true == mapPtr->removeObjects(objectIds) && true == mapPtr->insertObjects(objects)) {
     hadmap::txRoads roads;
-    getRoads(false, roads);
+    getRoads(true, roads);
     mOutPtr->updateObjects(objects, roads);
     return TX_HADMAP_DATA_OK;
   }
@@ -968,13 +993,13 @@ int MemSearch::updateObjects(const hadmap::txObjects& objects) {
 }
 
 int MemSearch::deleteObjects(const hadmap::txObjects& objects) {
+  std::lock_guard<std::mutex> lock(editMutex);
+  if (!mOutPtr || !mOutPtr->getIsInit()) return TX_HADMAP_DATA_NOT_SUPPORT;
   std::vector<objectpkid> objectIds;
   for (auto it : objects) {
     objectIds.push_back(it->getId());
   }
   if (true == mapPtr->removeObjects(objectIds)) {
-    hadmap::txRoads roads;
-    getRoads(false, roads);
     mOutPtr->deleteObjects(objects);
     return TX_HADMAP_DATA_OK;
   }

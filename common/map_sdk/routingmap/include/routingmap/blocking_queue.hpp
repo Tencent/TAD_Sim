@@ -22,6 +22,7 @@ class BlockingQueue {
 
   bool push(const T& value) {
     std::unique_lock<std::mutex> lck(mutex_);
+    if (stop_) return false;
     data_.push(value);
     cond_.notify_one();
     return true;
@@ -29,8 +30,7 @@ class BlockingQueue {
 
   bool pop(T& v) {
     std::unique_lock<std::mutex> lck(mutex_);
-    if (stop_) return false;
-    if (data_.empty()) cond_.wait(lck);
+    cond_.wait(lck, [this] { return stop_ || !data_.empty(); });
     if (stop_) return false;
     v = data_.front();
     data_.pop();
@@ -39,12 +39,7 @@ class BlockingQueue {
 
   bool front(T& v) {
     std::unique_lock<std::mutex> lck(mutex_);
-    if (stop_) {
-      return false;
-    }
-    if (data_.empty()) {
-      cond_.wait(lck);
-    }
+    cond_.wait(lck, [this] { return stop_ || !data_.empty(); });
     if (stop_) {
       return false;
     }
@@ -54,12 +49,7 @@ class BlockingQueue {
 
   bool back(T& v) {
     std::unique_lock<std::mutex> lck(mutex_);
-    if (stop_) {
-      return false;
-    }
-    if (data_.empty()) {
-      cond_.wait(lck);
-    }
+    cond_.wait(lck, [this] { return stop_ || !data_.empty(); });
     if (stop_) {
       return false;
     }
@@ -70,6 +60,7 @@ class BlockingQueue {
   void stop() {
     std::unique_lock<std::mutex> lck(mutex_);
     stop_ = true;
+    cond_.notify_all();
   }
 
  private:
