@@ -2,7 +2,9 @@ name: User Manual
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+      - 'docs/**'
     paths:
       - 'docs/user_guidelines/**'
       - 'simcore/framework/**'
@@ -38,13 +40,13 @@ jobs:
           bash build.sh
           test -s build/user_guidelines_desktop_standard/html/index.html
       - name: Upload Pages artifact
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/docs/')
         uses: actions/upload-pages-artifact@v5
         with:
           path: docs/user_guidelines/build/user_guidelines_desktop_standard/html
 
   deploy:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/docs/')
     needs: build
     runs-on: ubuntu-24.04
     permissions:
