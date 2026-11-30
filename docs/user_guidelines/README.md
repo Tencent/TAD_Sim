@@ -53,6 +53,16 @@ python3 generate_doc.py -p desktop -e standard  # ["standard", "education", "com
 
 ```
 
+## Publish to GitHub Pages
+
+In the GitHub repository, open **Settings → Pages** and select **GitHub Actions**
+as the source. The **User Manual** workflow builds the standard desktop manual
+for changes to the manual, framework, or workflow. It publishes updates from
+`main` and `docs/*` review branches, and checks the build on pull requests
+targeting `main`. Preview deployments use the same Pages URL as `main`. To
+publish the current version on demand, run **User Manual** from `main` in the
+**Actions** tab.
+
 # Tools
 
 ## Convert word file to markdown file
@@ -70,9 +80,6 @@ python3 generate_doc.py -p desktop -e standard  # ["standard", "education", "com
 .png)
 .png" alt="" width="700px"></div><br>
 ```
-
-# Known Issues
-- 中文搜索不支持
 
 # Contributing
 

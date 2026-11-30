@@ -63,7 +63,7 @@ highlight_language = "cpp"
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#options-for-html-output
 html_theme = "sphinx_rtd_theme"
 html_title = "Docs"
-html_search_language = "zh_CN"
+html_search_language = "zh"
 html_static_path = ["_static"]
 html_css_files = ["extra.css"]
 html_show_sphinx = False  # 移除底部 "利用 Sphinx 构建"

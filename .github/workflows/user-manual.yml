@@ -1,0 +1,64 @@
+name: User Manual
+
+on:
+  push:
+    branches:
+      - main
+      - 'docs/**'
+    paths:
+      - 'docs/user_guidelines/**'
+      - 'simcore/framework/**'
+      - '.github/workflows/user-manual.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/user_guidelines/**'
+      - 'simcore/framework/**'
+      - '.github/workflows/user-manual.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Fetch manual images from Git LFS
+        run: git lfs pull --include="docs/user_guidelines/user_guidelines_desktop/source/_static/**"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Install Doxygen
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends doxygen
+      - name: Build the standard desktop manual
+        working-directory: docs/user_guidelines
+        run: |
+          bash build.sh
+          test -s build/user_guidelines_desktop_standard/html/index.html
+      - name: Upload Pages artifact
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/docs/')
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: docs/user_guidelines/build/user_guidelines_desktop_standard/html
+
+  deploy:
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/docs/')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

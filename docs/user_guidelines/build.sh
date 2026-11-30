@@ -44,6 +44,7 @@ $PYTHON -m pip install sphinx-rtd-theme==2.0.0
 $PYTHON -m pip install sphinx-markdown-tables==0.0.17
 $PYTHON -m pip install sphinxcontrib-mermaid==0.9.2
 $PYTHON -m pip install Sphinx==7.2.6
+$PYTHON -m pip install jieba==0.42.1
 $PYTHON -m pip install loguru
 $PYTHON -m pip install pytest
 

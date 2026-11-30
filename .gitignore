@@ -100,3 +100,4 @@ simcore/sensors/display/Display.sln
 !simcore/sensors/display/Source/Display/SimMsg/**
 # tools
 !tools/docker_libraries/**
+.codegraph/**

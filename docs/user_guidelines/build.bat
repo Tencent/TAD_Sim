@@ -44,6 +44,7 @@ call %PYTHON% -m pip install --no-cache-dir sphinx-rtd-theme==2.0.0
 call %PYTHON% -m pip install --no-cache-dir sphinx-markdown-tables==0.0.17
 call %PYTHON% -m pip install --no-cache-dir sphinxcontrib-mermaid==0.9.2
 call %PYTHON% -m pip install --no-cache-dir Sphinx==7.2.6
+call %PYTHON% -m pip install --no-cache-dir jieba==0.42.1
 call %PYTHON% -m pip install --no-cache-dir loguru
 call %PYTHON% -m pip install --no-cache-dir pytest
 
