@@ -245,7 +245,7 @@ class DocGenerator:
 
         # execute the doxygen command
         logger.opt(lazy=True).debug("execute the doxygen command")
-        result = subprocess.run(["doxygen", relative_pathfile_doxyfile], shell=True, capture_output=True, text=True)
+        result = subprocess.run(["doxygen", relative_pathfile_doxyfile], cwd=self.root, capture_output=True, text=True)
 
         if result.returncode == 0:
             logger.opt(lazy=True).debug("finished execute the doxygen command.")
@@ -272,7 +272,8 @@ class DocGenerator:
 
         # Run Sphinx build using subprocess module
         subprocess.run(
-            ["sphinx-build", "-b", "html", str(self.tadsim_docs_dir_sphinx), str(self.tadsim_docs_dir_dist / "html")]
+            ["sphinx-build", "-b", "html", str(self.tadsim_docs_dir_sphinx), str(self.tadsim_docs_dir_dist / "html")],
+            check=True,
         )
 
     def _copy_project_for_preprocess(self, source: Path, dist: Path) -> None:
