@@ -307,8 +307,8 @@ static void ParseStepMessage(Napi::Env& env, const StepMessage& status, Napi::Ob
     egoObj.Set("name", sEgoGroup);
     for (auto const& keyMsg : keyEgo.second) {
       Napi::Object msgObj = Napi::Object::New(env);
-      Napi::ArrayBuffer arrayBuf =
-          Napi::ArrayBuffer::New(env, const_cast<void*>(keyMsg.second.data()), keyMsg.second.size());
+      Napi::ArrayBuffer arrayBuf = Napi::ArrayBuffer::New(env, keyMsg.second.size());
+      if (keyMsg.second.size() != 0) std::memcpy(arrayBuf.Data(), keyMsg.second.data(), keyMsg.second.size());
       msgObj.Set("topic", keyMsg.first);
       msgObj.Set("content", arrayBuf);
       topicMsgs[msg_idx++] = msgObj;
@@ -491,7 +491,7 @@ void Step(const Napi::CallbackInfo& info) {
   Client cli(g_endpoint);
   try {
     cli.Step([&env, &status_cb](const CommandStatus& status) { HandleCmdStatus(env, status, status_cb); });
-  } catch (const std::exception& e) { HandleReturnCode(env, status_cb, kClientConnErr); }
+  } catch (const std::exception& e) { HandleReturnCode(env, status_cb, kClientConnErr, e.what()); }
 }
 
 // coordinator stop,
