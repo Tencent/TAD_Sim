@@ -30,6 +30,7 @@ RUN apt-get update && apt-get --no-install-recommends install -y \
     && pip3 install --no-cache-dir sphinx-markdown-tables==0.0.17 \
     && pip3 install --no-cache-dir sphinxcontrib-mermaid==0.9.2 \
     && pip3 install --no-cache-dir Sphinx==7.2.6 \
+    && pip3 install --no-cache-dir jieba==0.42.1 \
     #
     && pip3 install --no-cache-dir loguru \
     && pip3 install --no-cache-dir pytest

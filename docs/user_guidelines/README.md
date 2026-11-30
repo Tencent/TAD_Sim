@@ -81,9 +81,6 @@ publish the current version on demand, run **User Manual** from `main` in the
 .png" alt="" width="700px"></div><br>
 ```
 
-# Known Issues
-- 中文搜索不支持
-
 # Contributing
 
 # Versioning
