@@ -21,13 +21,12 @@ from pathlib import Path
 from time import sleep
 from typing import Any, List, Set, Tuple
 
-import excel2asam  # isort: skip
 import pandas as pd
 from loguru import logger
 
 import excel2asam.exceptions as exp
 from excel2asam.apis.desktop_api import DesktopApi
-from excel2asam.config import settings
+from excel2asam.config import settings, use_settings
 from excel2asam.formater import Formater
 from excel2asam.generalize.generalizer import GeneralizeAll, ModelFilter, RuleFilter
 from excel2asam.map.map_manager import MapManager
@@ -370,18 +369,20 @@ class _BaseProducer:
         logger.opt(lazy=True).info(f"Finished xosc file {len(concrete_xosc)}")
 
     def generate_with_step(self) -> None:
-        # 读取并格式化所有 logic 场景 & 地图描述参数
-        logic, param = self.step1_get_logic_param()
-        # 获取 mapfiles_define
-        mapfiles_define = self.step2_get_mapfiles_define(logic, param)
-        # 获取全部 concrete 场景
-        concrete = self.step3_get_concrete(logic, param, mapfiles_define)
-        # 等待确认
-        self.step4_ready_and_waiting(wait_time_sec=0.5)
-        # 生成虚拟地图, 如果需要
-        self.step5_generate_file_xodr(concrete, self.virtual_real_is_virtual)
-        # 生成场景文件
-        self.step6_generate_file_xosc(concrete)
+        # 用户设置仅在本次生成期间生效, 避免污染后续运行
+        with use_settings({}):
+            # 读取并格式化所有 logic 场景 & 地图描述参数
+            logic, param = self.step1_get_logic_param()
+            # 获取 mapfiles_define
+            mapfiles_define = self.step2_get_mapfiles_define(logic, param)
+            # 获取全部 concrete 场景
+            concrete = self.step3_get_concrete(logic, param, mapfiles_define)
+            # 等待确认
+            self.step4_ready_and_waiting(wait_time_sec=0.5)
+            # 生成虚拟地图, 如果需要
+            self.step5_generate_file_xodr(concrete, self.virtual_real_is_virtual)
+            # 生成场景文件
+            self.step6_generate_file_xosc(concrete)
 
     def process(self) -> None:
         try:
@@ -531,7 +532,7 @@ def parse_arguments() -> argparse.Namespace:
         "--input_mode",
         type=str,
         required=False,
-        choices=["excel", "feishu_bitable", "feishu_spreadsheet", "tencent_doc"],
+        choices=["excel", "feishu_bitable", "feishu_spreadsheet"],
         default="excel",
         help="Mode parameter, (default=excel) (optional)",
     )
@@ -567,7 +568,7 @@ def parse_arguments() -> argparse.Namespace:
         "--producer_mode",
         type=str,
         required=False,
-        choices=["local", "desktop", "cloud"],
+        choices=["local", "desktop"],
         default="local",
         help="Mode parameter, (default=local) (optional)",
     )

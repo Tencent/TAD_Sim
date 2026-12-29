@@ -107,8 +107,7 @@ class Feishu:
         except exp.PermissionError:
             logger.info("File not in wikispaces, no need to update")
 
-        finally:
-            return token
+        return token
 
 
 #

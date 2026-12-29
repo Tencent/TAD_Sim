@@ -9,8 +9,13 @@
 # /*============================================================================
 from __future__ import annotations
 
+import copy
 import sys
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from pathlib import Path
+from threading import RLock
+from typing import Any
 
 from dynaconf import Dynaconf
 
@@ -36,3 +41,30 @@ settings = Dynaconf(envvar_prefix="DYNACONF", settings_files=list(settings_files
 
 # `envvar_prefix` = export envvars with `export DYNACONF_FOO=bar`.
 # `settings_files` = Load these files in the order.
+
+_settings_lock = RLock()
+
+
+def _merge_settings(target: Dynaconf, overrides: Mapping[str, Any]) -> None:
+    for key, value in overrides.items():
+        existing = target.get(key)
+        if isinstance(value, Mapping) and isinstance(existing, Mapping):
+            _merge_settings(existing, value)
+        else:
+            target[key] = value
+
+
+@contextmanager
+def use_settings(overrides: Mapping[str, Any]) -> Iterator[Dynaconf]:
+    """Apply per-run overrides to the shared settings and always restore them."""
+    with _settings_lock:
+        snapshot = copy.deepcopy(settings.as_dict())
+        try:
+            _merge_settings(settings, overrides)
+            yield settings
+        finally:
+            current_keys = set(settings.as_dict())
+            for key in current_keys - set(snapshot):
+                settings.unset(key, force=True)
+            for key, value in snapshot.items():
+                settings.set(key, value, merge=False)

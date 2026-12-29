@@ -274,6 +274,45 @@ def raise_error_reason_by_diff(cols1: list, cols2: list) -> None:
         raise exp.ColumnsDefineNotFoundError(f"ColumnsDefineNotFoundError: Without columns of: {reason}")
 
 
+class IdAllocator:
+    """Allocate object and signal IDs within a single generation run."""
+
+    def __init__(self, start_object_id: int, start_signal_id: int) -> None:
+        self._next_object_id = int(start_object_id)
+        self._next_signal_id = int(start_signal_id)
+
+    def next_object_id(self) -> int:
+        value = self._next_object_id
+        self._next_object_id += 1
+        return value
+
+    def next_signal_id(self) -> int:
+        value = self._next_signal_id
+        self._next_signal_id += 1
+        return value
+
+
+def validate_output_filename(filename: str) -> str:
+    """Reject paths that would escape the configured output directory."""
+    if not isinstance(filename, str):
+        raise TypeError("Output filename must be a string")
+
+    path = Path(filename)
+    if (
+        not filename
+        or filename in {".", ".."}
+        or "/" in filename
+        or "\\" in filename
+        or "\x00" in filename
+        or ":" in filename
+        or path.is_absolute()
+        or path.drive
+        or path.name != filename
+    ):
+        raise ValueError(f"Invalid output filename {filename!r}: use a plain filename without path separators")
+    return filename
+
+
 def process_range(total: int, interval: int, ini: int, func: Callable[..., Any], *args: Any) -> None:
     if not isinstance(total, int) or total <= 0:
         raise ValueError("total must be a positive integer")

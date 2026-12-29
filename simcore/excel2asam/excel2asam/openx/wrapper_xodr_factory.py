@@ -19,7 +19,7 @@ from loguru import logger
 from scenariogeneration import xodr
 
 from excel2asam.config import settings
-from excel2asam.utils import KJunction, KLane, KMark, KRoad, value_dispatch
+from excel2asam.utils import IdAllocator, KJunction, KLane, KMark, KRoad, value_dispatch
 
 
 @dataclass(order=True)
@@ -192,6 +192,7 @@ class CreatJunctionRoads:
     road_base: xodr.Road
     junction_num: int
     odrminor: int
+    id_allocator: IdAllocator
 
     def __post_init__(self):
         #
@@ -302,10 +303,6 @@ class CreatJunctionRoads:
             # 设置 road id, 每增加一条路, id 加 1
             road_id = self.start_road_id + i
 
-            # object 和 signal id 需要全局唯一, 不能相同
-            obj_id = settings.sys.map.virtual.start_object_id
-            sig_id = settings.sys.map.virtual.start_signal_id
-
             # 复制 base_road 属性, 然后修改 id 和 length
             road = self._copy_set_road_from_road_base(new_id=road_id, length=self.length)
 
@@ -315,6 +312,10 @@ class CreatJunctionRoads:
 
             # 如果需要, 添加横杆和信号灯到 road 上
             if kjunction.trafficlight_status:
+                # object 和 signal id 在单次生成任务内全局唯一, 不写回全局配置
+                obj_id = self.id_allocator.next_object_id()
+                sig_id = self.id_allocator.next_signal_id()
+
                 # 创建横杆
                 obj = xodr.Object(
                     s=s,
@@ -376,10 +377,6 @@ class CreatJunctionRoads:
                 # 将 横杆 和 信号灯 添加到 road
                 road.add_object(obj)
                 road.add_signal(sig)
-
-                # 每次循环将 setting 全局变量加一, 以保证 id 不重复
-                settings.sys.map.virtual.start_object_id += 1
-                settings.sys.map.virtual.start_signal_id += 1
 
             # junctioner 增加信息
             junctioner.add_incoming_road_circular_geometry(

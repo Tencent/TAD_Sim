@@ -22,7 +22,7 @@ from scenariogeneration import xosc
 from excel2asam.config import settings
 from excel2asam.map.lib.hadmap_py import Waypoint
 from excel2asam.openx.wrapper_xosc_factory import CreatAction, CreatTrigger
-from excel2asam.utils import KAction, KEvent, KTrigger, check_add_suffix
+from excel2asam.utils import KAction, KEvent, KTrigger, check_add_suffix, validate_output_filename
 
 
 @dataclass(order=True)
@@ -608,6 +608,7 @@ class GenXosc:
         # print("============== start =====================")
         # print(f"{scene['ConcreteId'] = } {scene[settings.sys.l0.cols.mapfile] = }")
         # print("============== end =====================")
+        filename = validate_output_filename(f"{scene[settings.sys.l0.cols.concreteid]}.xosc")
 
         # 创建 wrapper_pardecs
         wrapper_pardecs = WrapperPardecs()
@@ -657,7 +658,7 @@ class GenXosc:
 
         # 写入文件
         sce.write_xml(
-            filename=self.gen_folder / f"{scene[settings.sys.l0.cols.concreteid]}.xosc",
+            filename=self.gen_folder / filename,
             prettyprint=True,
             encoding="utf-8",
         )
