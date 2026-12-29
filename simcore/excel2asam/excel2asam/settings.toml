@@ -51,8 +51,8 @@
     "Mile_Per_Hour_Per_Sec" = "Miphps"
     # speed
     "Meter_Per_Second|M/S|M_S" = "Mps"
-    "Kilometer_Per_Hour|Kmph|Km/H|Km_H" = "Kph"
-    "Mile_Per_Hour|Miph|M/H|M_H" = "Mph"
+    "Kilometer_Per_Hour|Kmph(?!ps)|Km/H|Km_H" = "Kph"
+    "Mile_Per_Hour|Miph(?!ps)|M/H|M_H" = "Mph"
     # angle
     "Radians|Radian" = "Rad"
     "Degrees|Degree" = "Deg"
@@ -295,7 +295,7 @@
     "状态" = "Status"
 [sys.l1.roaddirection.transfer]
     "单向" = "same"
-    "双向|oppo" = "opposite"
+    "双向|^oppo$" = "opposite"
 [sys.l1.roadspeedlimit.transfer]
     "无|没有|None|No|-" = "0"
     # "无|没有|None|No|-" = "none"

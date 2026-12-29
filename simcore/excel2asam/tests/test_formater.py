@@ -7,7 +7,7 @@ import pytest
 
 import excel2asam.exceptions as exp
 from excel2asam.config import settings
-from excel2asam.formater import Formater, _Define
+from excel2asam.formater import Formater, _Define, _LogicFormater
 from excel2asam.parser import Parser
 from excel2asam.utils import SceneFilter
 
@@ -114,3 +114,18 @@ def test_logic_formater_splits_parameters_triggers_and_actions() -> None:
     }.issubset(logic.columns)
     assert isinstance(logic["Ego.Ini.Speed"].iloc[0], list)
     assert logic[settings.sys.l0.cols.concreteid].is_unique
+
+
+def test_translate_does_not_rewrite_canonical_values() -> None:
+    formater = _LogicFormater.__new__(_LogicFormater)
+    formater.scenes = pd.DataFrame(
+        {
+            "Road.Direction": ["opposite"],
+            "Ego.Ini.Speed.Unit": ["Kmphps"],
+        }
+    )
+
+    formater.handle_translate()
+
+    assert formater.scenes["Road.Direction"].tolist() == ["opposite"]
+    assert formater.scenes["Ego.Ini.Speed.Unit"].tolist() == ["Kmphps"]

@@ -121,8 +121,8 @@ def test_iter_batches_matches_full_process_with_small_batches() -> None:
     assert batches
     assert all(0 < len(batch) <= 3 for batch in batches)
     pd.testing.assert_frame_equal(
-        streamed[full.columns],
-        full,
+        streamed[full.columns].astype(object),
+        full.astype(object),
         check_dtype=False,
     )
 
@@ -152,4 +152,8 @@ def test_iter_batches_parameter_naming_matches_full_across_batches() -> None:
             ignore_index=True,
         )
 
-    pd.testing.assert_frame_equal(streamed[full.columns], full, check_dtype=False)
+    pd.testing.assert_frame_equal(
+        streamed[full.columns].astype(object),
+        full.astype(object),
+        check_dtype=False,
+    )
