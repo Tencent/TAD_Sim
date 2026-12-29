@@ -57,13 +57,13 @@ class RulePhysical:
         return scenes
 
     def handle_by_lanenum_and_relside(self, scenes: pd.DataFrame) -> pd.DataFrame:
-        if settings.sys.l0.cols.sides not in self.scenes.columns:
+        if settings.sys.l0.cols.sides not in scenes.columns:
             return scenes
 
         logger.opt(lazy=True).info("handle_by_lanenum_and_relside")
 
-        lane_num = self.scenes["Lane.Num"].to_numpy()
-        sides_values = self.scenes[settings.sys.l0.cols.sides].to_numpy()
+        lane_num = scenes["Lane.Num"].to_numpy()
+        sides_values = scenes[settings.sys.l0.cols.sides].to_numpy()
 
         # 创建一个与sides_values形状相同的布尔数组, 用于存储有效条件
         valid = np.zeros_like(lane_num, dtype=bool)

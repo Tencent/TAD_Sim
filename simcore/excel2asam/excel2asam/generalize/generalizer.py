@@ -190,6 +190,8 @@ class GeneralizeAll:
 
     def process(self) -> pd.DataFrame:
         logger.opt(lazy=True).info(f"{' GeneralizationFormater Processing: ':-^35}")
+        if self.scenes.empty:
+            return self.scenes.copy()
 
         par_cols = [x for x in self.scenes.columns if "." in x and settings.sys.suffix.unit not in x]
         # 交叉参数组合

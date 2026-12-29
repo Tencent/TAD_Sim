@@ -312,6 +312,7 @@ class VirtualMapper:
         设置虚拟地图时, "Ego.Ini.Wpts" 和 "Npc.Ini.Wpts" 的值
         """
         logger.opt(lazy=True).info("set_wpts_virtualmap")
+        self.scenes = self.scenes.reset_index(drop=True)
 
         # 设置 mapfile 虚拟地图名称, 后续生成地图名字(带后缀)
         self.scenes[settings.sys.l0.cols.mapfile] = self._set_mapfile()
@@ -386,6 +387,7 @@ class RealMapper:
         设置真实地图时, "Ego.Ini.Wpts" 和 "Npc.Ini.Wpts" 的值
         """
         logger.opt(lazy=True).info("set_wpts_realmap")
+        self.scenes = self.scenes.reset_index(drop=True)
 
         # 将 param 参数的所有 wpt 的 position 类型统一为 lane
         for key, route in self.param.items():

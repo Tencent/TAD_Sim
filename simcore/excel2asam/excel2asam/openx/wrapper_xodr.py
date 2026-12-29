@@ -22,6 +22,17 @@ from excel2asam.openx.wrapper_xodr_factory import CreatJunctionRoads, CreatLanes
 from excel2asam.utils import IdAllocator, KJunction, KLane, KMark, KRoad, validate_output_filename
 
 
+def _reset_scenariogeneration_id_state() -> None:
+    """Reset third-party process-global ID registries at the start of a run."""
+    for cls in (xodr.Object, xodr.SignalReference):
+        used_ids = getattr(cls, "_usedIDs", None)
+        if isinstance(used_ids, dict):
+            used_ids.clear()
+        counters = getattr(cls, "_IDCounter", None)
+        if isinstance(counters, dict):
+            counters.clear()
+
+
 @dataclass(order=True)
 class WrapperRoad:
     """[summary]"""
@@ -93,6 +104,7 @@ class GenXodr:
     odrminor: int
 
     def __post_init__(self):
+        _reset_scenariogeneration_id_state()
         self.id_allocator = IdAllocator(
             start_object_id=settings.sys.map.virtual.start_object_id,
             start_signal_id=settings.sys.map.virtual.start_signal_id,
