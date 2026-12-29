@@ -86,7 +86,7 @@ TXSIMMAP_API int getLanes(txMapHandle* pHandle, const hadmap::PointVec& envelope
 // get lanes data in specified area
 // without boundary data
 // center -> WGS84
-// radius -> km
+// radius -> m
 TXSIMMAP_API int getLanes(txMapHandle* pHandle, const hadmap::txPoint& center, const double& radius,
                           hadmap::txLanes& lanes);
 

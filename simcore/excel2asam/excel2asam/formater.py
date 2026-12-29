@@ -188,7 +188,9 @@ class _Define:
             - Rule
             - Value
         """
-        trigger_types = settings.sys.l4.ValueTriggerType.enum.values() + settings.sys.l4.EntityTriggerType.enum.values()
+        trigger_types = list(settings.sys.l4.ValueTriggerType.enum.values()) + list(
+            settings.sys.l4.EntityTriggerType.enum.values()
+        )
 
         return (
             "与?(Ego|Npc\d+)?"
@@ -211,9 +213,9 @@ class _Define:
             - Endvalue
         """
         action_type = "|".join(
-            settings.sys.l4.PrivateActionType.enum.values()
-            + settings.sys.l4.GlobalActionType.enum.values()
-            + settings.sys.l4.UserDefinedActionType.enum.values()
+            list(settings.sys.l4.PrivateActionType.enum.values())
+            + list(settings.sys.l4.GlobalActionType.enum.values())
+            + list(settings.sys.l4.UserDefinedActionType.enum.values())
         )
 
         return (
@@ -674,6 +676,8 @@ class _LogicFormater:
         self.scenes = pd.concat([self.scenes, new_scenes], axis=1)
 
         for col in par_cols:
+            # Pandas 3 的 Arrow string 列不允许写入数值或列表。
+            self.scenes[col] = self.scenes[col].astype(object)
             # 找到带有 /, 处理为 [x, ..., x]
             cond_enum = self.scenes[col].str.contains(settings.sys.sign.enum, regex=False, na=False)
             if cond_enum.any():
@@ -723,6 +727,8 @@ class _LogicFormater:
                 row_name = self.scenes.index[self.scenes[col_sign].isin([settings.sys.sign.one2one]).any(axis=1)]
 
                 # step2: 非list cell变为list
+                for column in col_name:
+                    self.scenes[column] = self.scenes[column].astype(object)
                 self.scenes.loc[row_name, col_name] = np.frompyfunc(lambda x: x if isinstance(x, list) else [x], 1, 1)(
                     self.scenes.loc[row_name, col_name].to_numpy()
                 )
@@ -734,7 +740,7 @@ class _LogicFormater:
                 cond3 = np.array(~cond1 & ~cond2, dtype=bool)
 
                 # bugfix: (xingboliu) 20230509 最大长度仅计算 one2one 的列
-                max_len = np.frompyfunc(len, 1, 1)(tmp.where(cond2, "")).max(axis=1).astype("uint8[pyarrow]")
+                max_len = np.frompyfunc(len, 1, 1)(tmp.where(cond2, "")).max(axis=1).astype(np.int64)
 
                 to_list_func = np.frompyfunc(lambda x: [x], 1, 1)
                 self.scenes.loc[row_name, col_name] = np.where(
@@ -961,7 +967,7 @@ class _FilterTaskTestcase:
         # 异常处理, 检查是否存在测试用例需要的列
         raise_error_reason_by_diff(settings.sys.testcase.cols.values(), list(self.define.columns))
 
-        testcase = self.define[settings.sys.testcase.cols.values()]
+        testcase = self.define[list(settings.sys.testcase.cols.values())]
         testcase[settings.sys.l0.cols.is_generalized] = self.define[settings.sys.generalized.cols.l4] != ""
 
         # 异常处理, 检查场景数据是否为空
@@ -1058,7 +1064,7 @@ class Formater:
 
         # 不存在 route 的补充默认值
         if len(translates) - len(parts) in [1]:
-            parts.append(settings.sys.l4.route.transfer.values()[0])
+            parts.append(next(iter(settings.sys.l4.route.transfer.values())))
 
         # 异常处理, 参数数量不对
         if len(translates) - len(parts) not in [0]:

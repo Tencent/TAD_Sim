@@ -425,9 +425,11 @@ class DtypeConverter:
         max_min_values = self.df[int_cols].fillna(0).agg(["max", "min"])
 
         # 计算列范围与类型范围的交集
+        min_values = max_min_values.loc["min"].to_numpy(dtype=float)
+        max_values = max_min_values.loc["max"].to_numpy(dtype=float)
         intersection = np.logical_and(
-            max_min_values.loc["min"].values[:, None] >= type_ranges[:, 0],
-            max_min_values.loc["max"].values[:, None] <= type_ranges[:, 1],
+            min_values[:, None] >= type_ranges[:, 0],
+            max_values[:, None] <= type_ranges[:, 1],
         )
 
         # 找到匹配的类型并返回对应的字符串

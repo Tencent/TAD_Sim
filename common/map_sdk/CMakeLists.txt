@@ -52,7 +52,16 @@ function(find_package_custom)
   endif()
 endfunction()
 
-find_package(tinyxml2 CONFIG REQUIRED)
+find_package(tinyxml2 CONFIG QUIET)
+if(NOT TARGET tinyxml2::tinyxml2)
+  find_library(TINYXML2_LIBRARY NAMES tinyxml2 REQUIRED)
+  find_path(TINYXML2_INCLUDE_DIR NAMES tinyxml2.h REQUIRED)
+  add_library(tinyxml2::tinyxml2 UNKNOWN IMPORTED)
+  set_target_properties(tinyxml2::tinyxml2 PROPERTIES
+    IMPORTED_LOCATION "${TINYXML2_LIBRARY}"
+    INTERFACE_INCLUDE_DIRECTORIES "${TINYXML2_INCLUDE_DIR}"
+  )
+endif()
 find_package(PROJ CONFIG QUIET)
 if(TARGET PROJ::proj)
   set(MAP_SDK_PROJ PROJ::proj)
@@ -199,7 +208,7 @@ include(CTest)
 if(BUILD_TESTING)
   add_executable(hadmap_regression test/regression.cpp)
   target_link_libraries(hadmap_regression PRIVATE ::routingmap ::map_engine ::datamodel Threads::Threads
-    tinyxml2::tinyxml2 ${MAP_SDK_SQLITE})
+    ::mapdb tinyxml2::tinyxml2 ${MAP_SDK_SQLITE})
   foreach(test_case load save edit query queue)
     if(test_case STREQUAL "load")
       set(map_fixture "${CMAKE_CURRENT_SOURCE_DIR}/../../simcore/map_server/opendrive_io/test_data/circle_cross.xodr")

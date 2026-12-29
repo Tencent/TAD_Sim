@@ -893,6 +893,11 @@ int MemSearch::deleteRoads(const hadmap::txRoads& roads) {
 }
 
 int MemSearch::insertLaneLinks(const hadmap::txLaneLinks& lanelinks) {
+  std::lock_guard<std::mutex> lock(editMutex);
+  return insertLaneLinksInternal(lanelinks);
+}
+
+int MemSearch::insertLaneLinksInternal(const hadmap::txLaneLinks& lanelinks) {
   if (!mOutPtr || !mOutPtr->getIsInit()) return TX_HADMAP_DATA_NOT_SUPPORT;
   for (auto& it : lanelinks) {
     std::vector<lanelinkpkid> _tmp;
@@ -911,12 +916,18 @@ int MemSearch::insertLaneLinks(const hadmap::txLaneLinks& lanelinks) {
 }
 
 int MemSearch::updateLaneLinks(const hadmap::txLaneLinks& lanelinks) {
-  const int result = deleteLaneLinks(lanelinks);
+  std::lock_guard<std::mutex> lock(editMutex);
+  const int result = deleteLaneLinksInternal(lanelinks);
   if (result != TX_HADMAP_OK) return result;
-  return insertLaneLinks(lanelinks);
+  return insertLaneLinksInternal(lanelinks);
 }
 
 int MemSearch::deleteLaneLinks(const hadmap::txLaneLinks& lanelinks) {
+  std::lock_guard<std::mutex> lock(editMutex);
+  return deleteLaneLinksInternal(lanelinks);
+}
+
+int MemSearch::deleteLaneLinksInternal(const hadmap::txLaneLinks& lanelinks) {
   if (!mOutPtr || !mOutPtr->getIsInit()) return TX_HADMAP_DATA_NOT_SUPPORT;
   std::vector<lanelinkpkid> ids;
   for (auto it : lanelinks) {

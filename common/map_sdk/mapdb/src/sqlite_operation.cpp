@@ -1586,7 +1586,7 @@ bool sqliteOperation::insertObjectGeoms(hadmap::tx_object_geom_vec& geoms) {
   }
   if (ownTransaction) complete = finishWrite(dbPtr, complete);
 
-  return true;
+  return complete;
 }
 
 bool sqliteOperation::insertObjectGeomRels(hadmap::tx_object_geom_rel_vec& geom_rels) {

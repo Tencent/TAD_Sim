@@ -21,6 +21,7 @@
  */
 
 #pragma once
+#include <cstdint>
 #include <cstdlib>
 #include <iostream>
 typedef int int32;

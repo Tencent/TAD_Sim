@@ -332,9 +332,9 @@ class CreatJunctionRoads:
                     hdg=hdg,
                     pitch=0,
                     roll=0,
-                    width=0,
-                    length=0,
-                    height=0,
+                    width=0.1,
+                    length=0.1,
+                    height=5.0,
                     radius=None,
                     validLength=0.0,
                 )

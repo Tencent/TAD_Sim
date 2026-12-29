@@ -284,6 +284,8 @@ class MemSearch : public SearchInterface {
   void intersectionRoads(const std::vector<std::pair<roadpkid, lanepkid>>& initEntranceIds,
                          const std::vector<std::pair<roadpkid, lanepkid>>& initExitIds,
                          std::unordered_set<roadpkid>& entranceIds, std::unordered_set<roadpkid>& exitIds);
+  int insertLaneLinksInternal(const hadmap::txLaneLinks& lanelinks);
+  int deleteLaneLinksInternal(const hadmap::txLaneLinks& lanelinks);
 
  protected:
   /// Member variables for the class

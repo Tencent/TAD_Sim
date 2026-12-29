@@ -6,20 +6,32 @@
 #include "utils.h"
 
 namespace hadmap {
-PositionLane::PositionLane() : road_id(0), lane_id(0), offset(0.0), s(0.0), orientation(Orientation()) {}
+PositionLane::PositionLane()
+    : road_id(0), lane_id(0), offset(0.0), s(0.0), orientation(Orientation()), present_(false) {}
 
 PositionLane::PositionLane(uint64_t k_road_id, int64_t k_lane_id, double k_offset, double k_s)
-    : road_id(k_road_id), lane_id(k_lane_id), offset(k_offset), s(k_s), orientation(Orientation()) {}
+    : road_id(k_road_id),
+      lane_id(k_lane_id),
+      offset(k_offset),
+      s(k_s),
+      orientation(Orientation()),
+      present_(true) {}
 PositionLane::PositionLane(uint64_t k_road_id, int64_t k_lane_id, double k_offset, double k_s,
                            Orientation k_orientation)
-    : road_id(k_road_id), lane_id(k_lane_id), offset(k_offset), s(k_s), orientation(k_orientation) {}
+    : road_id(k_road_id),
+      lane_id(k_lane_id),
+      offset(k_offset),
+      s(k_s),
+      orientation(k_orientation),
+      present_(true) {}
 
 PositionLane::PositionLane(const PositionLane& other)
     : road_id(other.road_id),
       lane_id(other.lane_id),
       offset(other.offset),
       s(other.s),
-      orientation(other.orientation) {}
+      orientation(other.orientation),
+      present_(other.present_) {}
 
 PositionLane& PositionLane::operator=(const PositionLane& k) {
   if (this != &k) {
@@ -28,21 +40,22 @@ PositionLane& PositionLane::operator=(const PositionLane& k) {
     offset = k.offset;
     s = k.s;
     orientation = k.orientation;
+    present_ = k.present_;
   }
   return *this;
 }
 
 bool PositionLane::operator==(const PositionLane& other) const {
-  return road_id == other.road_id && lane_id == other.lane_id && AlmostEqual(offset, other.offset) &&
-         AlmostEqual(s, other.s) && orientation == other.orientation;
+  return isPresent() == other.isPresent() && road_id == other.road_id && lane_id == other.lane_id &&
+         AlmostEqual(offset, other.offset) && AlmostEqual(s, other.s) &&
+         orientation == other.orientation;
 }
 
-bool PositionLane::operator!() const {
-  return road_id == 0 && lane_id == 0 && AlmostEqual(offset) && AlmostEqual(s) && orientation == Orientation();
-}
+bool PositionLane::operator!() const { return !isPresent(); }
 
 const PositionLane PositionLane::operator+(const PositionLane& point) const {
   PositionLane ret = *this;
+  ret.present_ = present_ || point.present_;
   ret.road_id += point.road_id;
   ret.lane_id += point.lane_id;
   ret.offset += point.offset;
@@ -57,6 +70,7 @@ const PositionLane PositionLane::operator+(const PositionLane& point) const {
 
 const PositionLane PositionLane::operator-(const PositionLane& point) const {
   PositionLane ret = *this;
+  ret.present_ = present_ || point.present_;
   ret.road_id -= point.road_id;
   ret.lane_id -= point.lane_id;
   ret.offset -= point.offset;
@@ -71,6 +85,7 @@ const PositionLane PositionLane::operator-(const PositionLane& point) const {
 
 const PositionLane PositionLane::operator*(const double d) const {
   PositionLane ret = *this;
+  ret.present_ = present_;
   ret.road_id *= d;
   ret.lane_id *= d;
   ret.offset *= d;
@@ -89,6 +104,7 @@ const PositionLane PositionLane::operator/(const double d) const {
   }
 
   PositionLane ret = *this;
+  ret.present_ = present_;
   ret.road_id /= d;
   ret.lane_id /= d;
   ret.offset /= d;

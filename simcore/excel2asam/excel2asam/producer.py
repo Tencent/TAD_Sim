@@ -21,6 +21,7 @@ from pathlib import Path
 from time import sleep
 from typing import Any, List, Set, Tuple
 
+import excel2asam  # isort: skip
 import pandas as pd
 from loguru import logger
 
@@ -285,6 +286,7 @@ class _BaseProducer:
                 concrete_map_list.append(RealMapper(concrete_map, map_manager, param_map, self.scene_filter).process())
         # 拼接所有 concrete
         concrete = pd.concat(concrete_map_list, ignore_index=True)
+        return concrete
 
     def step3_get_concrete(self, logic: pd.DataFrame, param: dict, mapfiles_define: Set) -> pd.DataFrame:
         logger.opt(lazy=True).info("Process logic")

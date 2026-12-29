@@ -4,7 +4,7 @@ from pathlib import Path
 
 # Define variables
 USER_NAME = "excel2asam"
-CONTAINER_NAME = "ubuntu2004_py3118"
+CONTAINER_NAME = "ubuntu2204_uv"
 TAG = "v1.0"
 WORK_DIR = "work"
 GPU_OPTIONS = ""
@@ -84,7 +84,7 @@ def run_container() -> None:
 
 def setup_env() -> None:
     print("\033[42;37m[INFO] Setup working environment \033[0m")
-    subprocess.run(f"docker exec -it {CONTAINER_NAME} python3 setup.py develop", shell=True)
+    subprocess.run(f"docker exec -it {CONTAINER_NAME} uv sync --frozen --group dev --group build", shell=True)
 
 
 def finish_all() -> None:

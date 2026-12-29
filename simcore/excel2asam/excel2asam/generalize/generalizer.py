@@ -72,10 +72,10 @@ class GeneralizeAll:
         # TODO: 如果Naming列中写的是错误的变量名,则会报错,需要处理
 
         colset = (
-            settings.sys.l1.sub1.header.transfer.values()
-            + settings.sys.l2.sub1.header.transfer.values()
-            + settings.sys.l4.sub1.header.transfer.values()
-            + settings.sys.l5.sub1.header.transfer.values()
+            list(settings.sys.l1.sub1.header.transfer.values())
+            + list(settings.sys.l2.sub1.header.transfer.values())
+            + list(settings.sys.l4.sub1.header.transfer.values())
+            + list(settings.sys.l5.sub1.header.transfer.values())
         )
 
         # Init naming_cols

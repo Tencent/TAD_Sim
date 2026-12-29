@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import pytest
 
+import excel2asam  # noqa: F401
+
 
 def pytest_addoption(parser):
     parser.addoption("--f", action="store", default="./", help="Input folder path")

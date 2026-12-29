@@ -93,6 +93,14 @@ struct PositionWorld {
    * @return PositionWorld&
    */
   const PositionWorld operator/(const double d) const;
+
+  bool isPresent() const {
+    return present_ || x != 0.0 || y != 0.0 || z != 0.0 || h != 0.0 || p != 0.0 || r != 0.0;
+  }
+  void markPresent() { present_ = true; }
+
+ private:
+  bool present_ = false;
 };
 
 }  // namespace hadmap

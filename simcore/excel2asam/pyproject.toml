@@ -1,3 +1,57 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "excel2asam"
+version = "0.0.1"
+description = "Through excel to generation of OpenSCENARIO xml files"
+readme = "README.md"
+requires-python = ">=3.9"
+authors = [
+  { name = "xingboliu", email = "xingboliu@tencent.com" },
+]
+keywords = ["excel", "OpenSCENARIO", "OpenDRIVE", "OpenX", "xml"]
+dependencies = [
+  "dynaconf",
+  "ephem",
+  "grpcio-tools",
+  "loguru",
+  "numpy",
+  "openpyxl",
+  "pandas",
+  "pyarrow",
+  "requests",
+  "scenariogeneration",
+  "scikit-learn",
+]
+
+[dependency-groups]
+dev = [
+  "mypy",
+  "pre-commit",
+  "pyinstrument",
+  "pytest",
+  "pytest-html",
+  "pytest-xdist",
+  "pyproj",
+  "ruff",
+  "xmlschema",
+]
+build = [
+  "pyinstaller",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["excel2asam"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "map_sdk_py/tests"]
+markers = [
+  "excel: tests that process Excel scenario inputs",
+  "feishu_bitable: tests that require Feishu bitable access",
+]
+
 # ---------------------------------------------------------------------------------------------
 [tool.ruff]
 # Exclude a variety of commonly ignored directories.

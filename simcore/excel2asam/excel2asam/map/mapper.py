@@ -32,7 +32,10 @@ class VirtualMapper:
 
     def _set_mapfile(self) -> pd.Series:
         logger.opt(lazy=True).debug("设置虚拟地图名称")
-        return self.scenes[settings.sys.l0.cols.route_param].cat.rename_categories(
+        route_param = self.scenes[settings.sys.l0.cols.route_param]
+        if not isinstance(route_param.dtype, pd.CategoricalDtype):
+            route_param = route_param.astype("category")
+        return route_param.cat.rename_categories(
             lambda x: x + settings.sys.map.virtual.suffix
         )
 
@@ -183,7 +186,10 @@ class VirtualMapper:
             return np.zeros(len(dfn))
 
         # 当前 hname 的参考者的纵向相对距离 (参考为 Ego 时为 0)
-        rel_ref_colname = dfn[f"{hname}.Rel.Ref"].cat.rename_categories(lambda x: f"{x}{relname}")
+        rel_ref = dfn[f"{hname}.Rel.Ref"]
+        if not isinstance(rel_ref.dtype, pd.CategoricalDtype):
+            rel_ref = rel_ref.astype("category")
+        rel_ref_colname = rel_ref.cat.rename_categories(lambda x: f"{x}{relname}")
 
         idx, cols = pd.factorize(rel_ref_colname)
 
@@ -223,8 +229,9 @@ class VirtualMapper:
     def _set_wpts_start(self, hname: str, cond: pd.Series, cond_route: pd.Series, route1: pd.Series) -> np.ndarray:
         logger.opt(lazy=True).info(f"设置 {hname}.Ini.Wpts Start")
 
-        cond_route_none = self.scenes.loc[cond, f"{hname}.Ini.Route"] == int(settings.sys.l4.route.transfer.values()[0])
-        cond_route_opp = self.scenes.loc[cond, f"{hname}.Ini.Route"] == int(settings.sys.l4.route.transfer.values()[17])
+        route_transfer_values = list(settings.sys.l4.route.transfer.values())
+        cond_route_none = self.scenes.loc[cond, f"{hname}.Ini.Route"] == int(route_transfer_values[0])
+        cond_route_opp = self.scenes.loc[cond, f"{hname}.Ini.Route"] == int(route_transfer_values[17])
 
         # 设置起点的 road_id 值
         self.scenes.loc[cond, self.wpt_cols[0]] = self.start_road_id + route1.str[0]
@@ -270,8 +277,9 @@ class VirtualMapper:
     def _set_wpts_end(self, hname: str, cond: pd.Series, cond_route: pd.Series, route1: pd.Series) -> np.ndarray:
         logger.opt(lazy=True).info(f"设置 {hname}.Ini.Wpts End")
 
-        cond_route_none = self.scenes.loc[cond, f"{hname}.Ini.Route"] == int(settings.sys.l4.route.transfer.values()[0])
-        cond_route_opp = self.scenes.loc[cond, f"{hname}.Ini.Route"] == int(settings.sys.l4.route.transfer.values()[17])
+        route_transfer_values = list(settings.sys.l4.route.transfer.values())
+        cond_route_none = self.scenes.loc[cond, f"{hname}.Ini.Route"] == int(route_transfer_values[0])
+        cond_route_opp = self.scenes.loc[cond, f"{hname}.Ini.Route"] == int(route_transfer_values[17])
 
         # 设置终点的 road_id 值
         self.scenes.loc[cond, self.wpt_cols[0]] = self.start_road_id + route1.str[1]
@@ -326,8 +334,10 @@ class VirtualMapper:
             if hname == "Ego":
                 self.scenes.loc[cond, "Ego.Ini.Laneid"] = pd.Series(self._set_lane_id(cond), dtype="int8[pyarrow]")
 
-            cond_route = self.scenes.loc[cond, f"{hname}.Ini.Route"] == int(settings.sys.l4.route.transfer.values()[0])
-            route1 = self.scenes.loc[cond, f"{hname}.Ini.Route"].map(self._define_mapping())
+            cond_route = self.scenes.loc[cond, f"{hname}.Ini.Route"] == int(
+                next(iter(settings.sys.l4.route.transfer.values()))
+            )
+            route1 = self.scenes.loc[cond, f"{hname}.Ini.Route"].map(self._define_mapping()).astype(object)
 
             self.scenes.loc[cond, f"{hname}.Ini.Wpts"] = pd.Series(
                 data=np.column_stack(
@@ -421,7 +431,7 @@ class RealMapper:
 
         # 3. Npc info and set xodr
         # for i in range(1, self.scenes[settings.sys.l0.cols.allnum_npc].max() + 1):
-        route_none_value = int(settings.sys.l4.route.transfer.values()[0])
+        route_none_value = int(next(iter(settings.sys.l4.route.transfer.values())))
         for hname in [f"Npc{i}" for i in range(1, self.scenes[settings.sys.l0.cols.allnum_npc].max() + 1)]:
             # 处理整列都不存在 Rel.Ref 关系的 Npc 列情况
             if f"{hname}.Rel.Ref" not in self.scenes.columns:

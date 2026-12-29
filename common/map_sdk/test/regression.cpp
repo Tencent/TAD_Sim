@@ -18,6 +18,7 @@
 #include "mapengine/hadmap_engine.h"
 #include "routingmap/blocking_queue.hpp"
 #include "routingmap/routing_map.h"
+#include "sqlite_operation.h"
 #include <sqlite3.h>
 #include <tinyxml2.h>
 #ifdef _WIN32
@@ -154,6 +155,32 @@ void testSave(const char* mapPath) {
   Map sqlite;
   require(hadmapConnect(exportPath, SQLITE, &sqlite.handle) == TX_HADMAP_HANDLE_OK, "could not reopen SQLite export");
   require(readRoads(sqlite.handle).size() == roadCount, "failed SQLite export modified existing roads");
+
+  TestFile failureDatabase("regression-sqlite-failure.sqlite");
+  sqliteOperation failingDatabase(failureDatabase.path);
+  require(failingDatabase.connect() && failingDatabase.initialize(), "could not initialize failure database");
+  sqlite3* control = nullptr;
+  require(sqlite3_open(failureDatabase.path.c_str(), &control) == SQLITE_OK, "could not open failure database");
+  const int triggerResult = sqlite3_exec(
+      control,
+      "CREATE TRIGGER fail_object_geometry BEFORE INSERT ON TX_OBJECT_GEOM "
+      "WHEN (SELECT COUNT(*) FROM TX_OBJECT_GEOM) >= 1 "
+      "BEGIN SELECT RAISE(ABORT, 'forced object geometry failure'); END;",
+      nullptr, nullptr, nullptr);
+  require(triggerResult == SQLITE_OK, "could not create failure trigger");
+  tx_object_geom_vec objectGeometries(2);
+  require(!failingDatabase.insertObjectGeoms(objectGeometries),
+          "object geometry insert failure reported success");
+  sqlite3_stmt* countStatement = nullptr;
+  int insertedCount = -1;
+  require(sqlite3_prepare_v2(control, "SELECT COUNT(*) FROM TX_OBJECT_GEOM", -1, &countStatement, nullptr) ==
+              SQLITE_OK &&
+              sqlite3_step(countStatement) == SQLITE_ROW,
+          "could not inspect failed object geometry transaction");
+  insertedCount = sqlite3_column_int(countStatement, 0);
+  sqlite3_finalize(countStatement);
+  sqlite3_close(control);
+  require(insertedCount == 0, "failed object geometry transaction was not rolled back");
 }
 
 void testEdit(const char* mapPath) {
