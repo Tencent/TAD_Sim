@@ -30,10 +30,19 @@ class RulePhysical:
         # bugfix: (xingboliu) 20230510 当 cols_side 为空时(即所有场景中只存在主车)
         # feat: (xingboliu) 20230816 此时生成 "Sides" 列, 在后续处理中增加判断, 以减少步骤以及内存占用
         if cols_side := [x for x in scenes.columns if "Side" in x]:
-            scenes[cols_side] = scenes[cols_side].ffill(axis=1).fillna(0).infer_objects(copy=False)
-            scenes[settings.sys.l0.cols.sides] = (
-                scenes[cols_side].astype("int8[pyarrow]").apply(lambda x: set(x), axis=1)
-            )
+            side_values = scenes[cols_side]
+            if side_values.isna().any().any():
+                values = side_values.to_numpy(copy=True, dtype=object)
+                for column in range(1, values.shape[1]):
+                    missing = pd.isna(values[:, column])
+                    values[missing, column] = values[missing, column - 1]
+                values[pd.isna(values)] = 0
+                side_frame = pd.DataFrame(values, columns=cols_side, index=scenes.index).infer_objects()
+                scenes[cols_side] = side_frame
+                side_values = side_frame.to_numpy()
+            else:
+                side_values = side_values.to_numpy()
+            scenes[settings.sys.l0.cols.sides] = [set(row) for row in side_values]
 
         return scenes
 

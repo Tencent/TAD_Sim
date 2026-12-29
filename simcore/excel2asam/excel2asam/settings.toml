@@ -151,6 +151,8 @@
 # ======================================= 语义生成 =======================================
 [sys.generalized]
     mask_value = "finished"
+    stream_threshold = 100000
+    stream_batch_size = 10000
 
 [sys.generalized.cols]
     funcid = "FuncId"

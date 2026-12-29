@@ -38,6 +38,7 @@ uv run --no-sync pyinstaller --onefile ^
     --nowindow ^
     --distpath="%EXCEL2ASAM_BUILD_DIST%" ^
     --specpath="%EXCEL2ASAM_BUILD%" ^
+    --additional-hooks-dir="%EXCEL2ASAM_ROOT%\hooks" ^
     --add-data="%EXCEL2ASAM_PROJECT%\settings.toml:." ^
     %EXCEL2ASAM_PYINSTALLER_EXCLUDES% ^
     -p "%EXCEL2ASAM_PROJECT%" ^

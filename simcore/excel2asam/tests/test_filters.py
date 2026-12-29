@@ -96,3 +96,42 @@ def test_model_filter_keeps_deterministic_cluster_samples() -> None:
 
 def test_model_filter_accepts_empty_input() -> None:
     assert ModelFilter(pd.DataFrame(), SceneFilter()).process().empty
+
+
+def test_scene_filter_can_count_invalids_without_storing_rows() -> None:
+    scene_filter = SceneFilter(store_invalids=False)
+    frame = pd.DataFrame(
+        [
+            _base_row("keep"),
+            _base_row("drop"),
+        ]
+    )
+
+    result = scene_filter.process(
+        df=frame,
+        keep_cond=pd.Series([True, False]),
+        reason="not allowed",
+        assessment="test",
+    )
+
+    assert result[settings.sys.l0.cols.concreteid].tolist() == ["keep"]
+    assert scene_filter.invalids.empty
+    assert scene_filter.invalid_count == 1
+
+
+def test_rule_physical_handles_missing_side_values() -> None:
+    frame = pd.DataFrame(
+        [
+            {
+                **_base_row("Concrete1"),
+                "Ego.Ini.Speed": 10.0,
+                "Lane.Num": 2,
+                "Ego.Rel.Side": None,
+                "Npc1.Rel.Side": 0,
+            }
+        ]
+    )
+
+    result = RuleFilter(frame, SceneFilter()).process()
+
+    assert result[settings.sys.l0.cols.concreteid].tolist() == ["Concrete1"]

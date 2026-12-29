@@ -15,7 +15,7 @@ import subprocess
 import time
 from ast import literal_eval
 from collections import defaultdict, deque
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import wraps
 from pathlib import Path
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Type, Union, cast
@@ -363,6 +363,9 @@ class SceneFilter:
     场景过滤器，用于处理场景数据.
     """
 
+    store_invalids: bool = True
+    invalid_count: int = field(default=0, init=False, compare=False)
+
     def __post_init__(self):
         """
         初始化 SceneFilter 实例.
@@ -399,15 +402,19 @@ class SceneFilter:
             pd.DataFrame: 处理后的场景数据
         """
         if (~keep_cond).any():
-            ids = df.loc[~keep_cond, self.cols_common]
-            ids[settings.sys.l0.cols.reason] = reason
-            ids[settings.sys.l0.cols.assessment] = assessment
+            invalid_mask = ~keep_cond
+            invalid_count = int(invalid_mask.sum())
+            self.invalid_count += invalid_count
+            if self.store_invalids:
+                ids = df.loc[invalid_mask, self.cols_common]
+                ids[settings.sys.l0.cols.reason] = reason
+                ids[settings.sys.l0.cols.assessment] = assessment
 
-            # 拼接到 invalids, 且重新设置索引从 1 开始
-            self.invalids = self.invalids.merge(ids, how="outer")
-            self.invalids.index = self.invalids.index + 1
+                # 拼接到 invalids, 且重新设置索引从 1 开始
+                self.invalids = self.invalids.merge(ids, how="outer")
+                self.invalids.index = self.invalids.index + 1
 
-            logger.opt(lazy=True).info(f"{settings.sys.l0.cols.reason}: {reason}, Delete invalid scenes: {len(ids)}")
+            logger.opt(lazy=True).info(f"{settings.sys.l0.cols.reason}: {reason}, Delete invalid scenes: {invalid_count}")
 
             # 保留删选后的场景行
             df = df[keep_cond].reset_index(drop=True)

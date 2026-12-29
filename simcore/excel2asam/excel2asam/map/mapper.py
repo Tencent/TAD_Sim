@@ -110,16 +110,12 @@ class VirtualMapper:
 
     def _serialize_wpt(self, row: np.ndarray) -> Waypoint:
         # print(f"{row = }")
-        return Waypoint(
-            position=Position(
-                lane=PositionLane(
-                    road_id=int(row[0]),
-                    lane_id=int(row[1]),
-                    offset=row[2],
-                    s=row[3],
-                    orientation=Orientation(h=row[4], p=0.0, r=0.0),
-                ),
-            ),
+        return Waypoint.from_lane_values(
+            road_id=int(row[0]),
+            lane_id=int(row[1]),
+            offset=row[2],
+            s=row[3],
+            h=row[4],
         )
 
     def _define_mapping(self) -> dict:
@@ -272,7 +268,8 @@ class VirtualMapper:
                 - self._get_ref_value(cond, hname, ".Rel.Side")
             )
 
-        return np.apply_along_axis(self._serialize_wpt, 1, self.scenes.loc[cond, self.wpt_cols].to_numpy())
+        rows = self.scenes.loc[cond, self.wpt_cols].to_numpy()
+        return np.asarray([self._serialize_wpt(row) for row in rows], dtype=object)
 
     def _set_wpts_end(self, hname: str, cond: pd.Series, cond_route: pd.Series, route1: pd.Series) -> np.ndarray:
         logger.opt(lazy=True).info(f"设置 {hname}.Ini.Wpts End")
@@ -296,7 +293,8 @@ class VirtualMapper:
         )
 
         #
-        end_wpts = np.apply_along_axis(self._serialize_wpt, 1, self.scenes.loc[cond, self.wpt_cols].to_numpy())
+        rows = self.scenes.loc[cond, self.wpt_cols].to_numpy()
+        end_wpts = np.asarray([self._serialize_wpt(row) for row in rows], dtype=object)
 
         return np.where(~(cond_route_none | cond_route_opp), end_wpts, np.where(hname == "Ego", end_wpts, 0))
 
@@ -391,7 +389,15 @@ class RealMapper:
 
         # 将 param 参数的所有 wpt 的 position 类型统一为 lane
         for key, route in self.param.items():
-            self.param[key] = [Waypoint(map=self.map_manager.hadmap, position=position) for position in route]
+            self.param[key] = [
+                item
+                if isinstance(item, Waypoint) and item.map is self.map_manager.hadmap
+                else Waypoint(
+                    map=self.map_manager.hadmap,
+                    position=item.position if isinstance(item, Waypoint) else item,
+                )
+                for item in route
+            ]
         logger.opt(lazy=True).debug(f"finished param format: {self.param}")
 
         # 1. 方法 np.vectorize

@@ -538,12 +538,49 @@ class Waypoint:
         self._map = map_object
         self._position = position
         self._is_junction = bool(is_junction)
-        self._capsule = _native.waypoint_new(
-            _pack_position(position),
-            self._is_junction,
-            map_object._capsule if map_object is not None else None,
-        )
-        self._refresh_from_native()
+        if map_object is None:
+            self._capsule = None
+        else:
+            self._capsule = _native.waypoint_new(
+                _pack_position(position),
+                self._is_junction,
+                map_object._capsule,
+            )
+            self._refresh_from_native()
+
+    @classmethod
+    def from_lane_values(
+        cls,
+        road_id: int,
+        lane_id: int,
+        offset: float,
+        s: float,
+        h: float = 0.0,
+    ) -> Waypoint:
+        """Build a map-less lane waypoint without native round-trips."""
+        orientation = Orientation.__new__(Orientation)
+        object.__setattr__(orientation, "h", float(h))
+        object.__setattr__(orientation, "p", 0.0)
+        object.__setattr__(orientation, "r", 0.0)
+
+        lane = PositionLane.__new__(PositionLane)
+        object.__setattr__(lane, "road_id", int(road_id))
+        object.__setattr__(lane, "lane_id", int(lane_id))
+        object.__setattr__(lane, "offset", float(offset))
+        object.__setattr__(lane, "s", float(s))
+        object.__setattr__(lane, "orientation", orientation)
+        object.__setattr__(lane, "_present", True)
+
+        position = Position.__new__(Position)
+        object.__setattr__(position, "world", PositionWorld())
+        object.__setattr__(position, "lane", lane)
+
+        result = cls.__new__(cls)
+        result._capsule = None
+        result._map = None
+        result._position = position
+        result._is_junction = False
+        return result
 
     @classmethod
     def _from_native(cls, capsule: Any, map_object: Map | None) -> Waypoint:
@@ -556,6 +593,12 @@ class Waypoint:
         return result
 
     def _sync_native(self) -> None:
+        if self._capsule is None:
+            self._capsule = _native.waypoint_new(
+                _pack_position(self._position),
+                self._is_junction,
+                self._map._capsule if self._map is not None else None,
+            )
         _native.waypoint_set_state(
             self._capsule,
             _pack_position(self._position),
@@ -564,6 +607,8 @@ class Waypoint:
         )
 
     def _refresh_from_native(self) -> None:
+        if self._capsule is None:
+            return
         packed, is_junction = _native.waypoint_get_state(self._capsule)
         self._position = _unpack_position(packed)
         self._is_junction = bool(is_junction)
@@ -577,7 +622,8 @@ class Waypoint:
         if value is not None and not isinstance(value, Map):
             raise TypeError("map must be Map or None")
         self._map = value
-        self._sync_native()
+        if self._capsule is not None:
+            self._sync_native()
 
     @property
     def position(self) -> Position:
@@ -588,7 +634,8 @@ class Waypoint:
         if not isinstance(value, Position):
             raise TypeError("position must be Position")
         self._position = value
-        self._sync_native()
+        if self._capsule is not None:
+            self._sync_native()
 
     @property
     def is_junction(self) -> bool:
@@ -597,9 +644,12 @@ class Waypoint:
     @is_junction.setter
     def is_junction(self, value: Any) -> None:
         self._is_junction = bool(value)
-        self._sync_native()
+        if self._capsule is not None:
+            self._sync_native()
 
     def __copy__(self) -> Waypoint:
+        if self._capsule is None:
+            return Waypoint(position=copy.copy(self._position), is_junction=self._is_junction)
         self._sync_native()
         return self._from_native(_native.waypoint_copy(self._capsule), self._map)
 
@@ -609,7 +659,8 @@ class Waypoint:
         self._map = other._map
         self._position = copy.copy(other._position)
         self._is_junction = other._is_junction
-        self._sync_native()
+        if self._capsule is not None:
+            self._sync_native()
         return self
 
     def __eq__(self, other: object) -> bool:

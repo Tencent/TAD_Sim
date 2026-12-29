@@ -75,3 +75,22 @@ def test_real_mapper_uses_map_manager_and_returns_end_to_end_waypoints() -> None
         assert [len(row) for row in result["Ego.Ini.Wpts"]] == [2] * len(result)
         assert [len(row) for row in result["Npc1.Ini.Wpts"]] == [1] * len(result)
         assert manager.errors == []
+
+
+def test_real_mapper_rebinds_waypoints_to_a_new_map_manager() -> None:
+    pathfile = next(TESTDATA.glob("*真实地图*.xlsm"))
+    parser = Parser("excel", str(pathfile), False)
+    formater = Formater(parser.define, parser.param, parser.settings_user, parser.classify_user, SceneFilter())
+    concrete = GeneralizeAll(formater.logic(formater.filter_task_generalized())).process()
+    mapfile, param = next(iter(formater.param_dict.items()))
+
+    # Run twice against separate map handles; the second pass must not reuse
+    # Waypoint capsules bound to the released first MapManager.
+    with MapManager(TESTDATA / "maps" / mapfile) as first_manager:
+        first = RealMapper(concrete.copy(), first_manager, param, SceneFilter()).process()
+    with MapManager(TESTDATA / "maps" / mapfile) as second_manager:
+        second = RealMapper(concrete.copy(), second_manager, param, SceneFilter()).process()
+
+    assert not first.empty
+    assert not second.empty
+    assert [len(row) for row in second["Ego.Ini.Wpts"]] == [2] * len(second)

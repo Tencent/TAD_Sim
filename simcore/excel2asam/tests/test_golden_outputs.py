@@ -6,6 +6,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
+from excel2asam.config import use_settings
 from excel2asam.producer import LocalProducer
 
 TESTDATA = Path(__file__).resolve().parent / "testdata"
@@ -72,3 +73,15 @@ def test_virtual_map_outputs_match_golden_manifest_and_are_repeatable(tmp_path: 
     assert first == second
     assert first == expected
     assert len(first) == 18
+
+
+def test_streaming_producer_matches_golden_manifest(tmp_path: Path) -> None:
+    output_dir = tmp_path / "streaming"
+
+    with use_settings({"sys": {"generalized": {"stream_threshold": 0, "stream_batch_size": 3}}}):
+        _generate_to(output_dir)
+
+    manifest = build_output_manifest(output_dir)
+    expected = json.loads(GOLDEN_MANIFEST.read_text(encoding="utf-8"))
+
+    assert manifest == expected
