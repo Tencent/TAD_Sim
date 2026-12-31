@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
@@ -616,7 +615,9 @@ class CreatTrigger:
     @value_dispatch
     def choose(self, ktype: str, *args: tuple) -> str:
         # 泛型函数,通过传入参数 (ktype) 的类型不同而返回不同的处理结果
-        target = settings.sys.l4.ValueTriggerType.enum.values() + settings.sys.l4.EntityTriggerType.enum.values()
+        target = list(settings.sys.l4.ValueTriggerType.enum.values()) + list(
+            settings.sys.l4.EntityTriggerType.enum.values()
+        )
         return f"参数输入错误: {ktype} 仅应为 [{target}]中其一"
 
     @choose.register_for_all(settings.sys.l4.ValueTriggerType.enum.values())
@@ -656,9 +657,9 @@ class CreatAction:
     def choose(self, ktype: str, *args: tuple) -> str:
         # 泛型函数,通过传入参数 (ktype) 的类型不同而返回不同的处理结果
         target = (
-            settings.sys.l4.PrivateActionType.enum.values()
-            + settings.sys.l4.GlobalActionType.enum.values()
-            + settings.sys.l4.UserDefinedActionType.enum.values()
+            list(settings.sys.l4.PrivateActionType.enum.values())
+            + list(settings.sys.l4.GlobalActionType.enum.values())
+            + list(settings.sys.l4.UserDefinedActionType.enum.values())
         )
         return f"参数输入错误: {ktype} 仅应为 [{target}]中其一"
 

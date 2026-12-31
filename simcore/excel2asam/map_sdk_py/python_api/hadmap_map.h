@@ -8,6 +8,12 @@
 #include "hadmap_waypoint.h"
 #include "mapengine/engine_defs.h"
 #include "mapengine/hadmap_engine.h"
+#include <memory>
+#include <mutex>
+#include <string>
+#include <unordered_map>
+#include <utility>
+#include <vector>
 
 namespace hadmap {
 class Map : public std::enable_shared_from_this<Map> {
@@ -60,7 +66,112 @@ class Map : public std::enable_shared_from_this<Map> {
   std::shared_ptr<Waypoint> GetWaypoint(uint64_t road_id, int64_t lane_id, double offset, double s);
 
  private:
+  struct ProjectedCurve {
+    PointVec source_points;
+    PointVec crs_points;
+    std::vector<double> arc_lengths;
+    std::vector<double> stations;
+    double total_length = 0.0;
+  };
+
+  struct LaneState {
+    txLanePtr lane;
+    sectionpkid section_id = SECT_PKID_INVALID;
+    double nominal_start = 0.0;
+    double nominal_end = 0.0;
+    double geometry_length = 0.0;
+    double lane_s = 0.0;
+    double geometry_s = 0.0;
+    ProjectedCurve projected;
+  };
+
+  struct LaneWidthRecord {
+    double s_offset = 0.0;
+    double a = 0.0;
+    double b = 0.0;
+    double c = 0.0;
+    double d = 0.0;
+  };
+
+  struct LaneMetadata {
+    double center_offset = 0.0;
+    bool reliable_center_offset = false;
+    std::vector<LaneWidthRecord> widths;
+  };
+
+  enum class PlanViewType { Unknown, Line, Arc, Spiral, ParamPoly3 };
+
+  struct PlanViewGeometry {
+    PlanViewType type = PlanViewType::Unknown;
+    double s = 0.0;
+    double x = 0.0;
+    double y = 0.0;
+    double hdg = 0.0;
+    double length = 0.0;
+    double curvature = 0.0;
+    double curv_start = 0.0;
+    double curv_end = 0.0;
+    double a_u = 0.0;
+    double b_u = 0.0;
+    double c_u = 0.0;
+    double d_u = 0.0;
+    double a_v = 0.0;
+    double b_v = 0.0;
+    double c_v = 0.0;
+    double d_v = 0.0;
+    bool normalized = true;
+  };
+
+  struct RoadMetadata {
+    double length = 0.0;
+    junctionpkid junction_id = JUNC_PKID_INVALID;
+    bool level_elevation = true;
+    bool reliable_lane_offset = true;
+    double lane_offset = 0.0;
+    std::vector<double> section_starts;
+    std::vector<std::vector<int64_t>> lane_ids;
+    std::vector<std::unordered_map<int64_t, LaneMetadata>> lane_metadata;
+    std::vector<PlanViewGeometry> plan_view;
+  };
+
+  struct ConnectionMetadata {
+    roadpkid incoming_road = ROAD_PKID_INVALID;
+    roadpkid connecting_road = ROAD_PKID_INVALID;
+    std::vector<std::pair<int64_t, int64_t>> lane_links;
+  };
+
+  struct ConnectorGeometry {
+    txLaneLinkPtr link;
+    roadpkid road_id = ROAD_PKID_INVALID;
+    int64_t lane_id = 0;
+    double road_length = 0.0;
+    double center_offset = 0.0;
+    double total_length = 0.0;
+    double sdk_length = 0.0;
+    double start_s = 0.0;
+    double direction = 0.0;
+    double ref_lon = 0.0;
+    double ref_lat = 0.0;
+    PointVec source_points;
+    std::vector<txPoint> local_points;
+    std::vector<double> station_values;
+    std::vector<double> arc_lengths;
+    std::vector<double> sdk_arc_lengths;
+    std::vector<double> headings;
+    bool reliable = false;
+    std::string reason;
+  };
+
+  struct MapProjection;
+
   txMapHandle* _maphandler = nullptr;
+  std::unordered_map<roadpkid, RoadMetadata> _road_metadata;
+  std::vector<ConnectionMetadata> _connections;
+  bool _use_nominal_station_distance = false;
+  double _max_connector_length = 0.0;
+  std::string _geo_reference;
+  mutable std::unique_ptr<MapProjection> _projection;
+  mutable std::mutex _projection_mutex;
 
  private:
   /*! \~Chinese
@@ -93,6 +204,57 @@ class Map : public std::enable_shared_from_this<Map> {
    */
   PositionLane _ConvertWorld2Lane(const PositionWorld& world);
 
+  bool _LoadMapMetadata(const std::string& fname);
+  void _ClearMapMetadata();
+  bool _HasGeoReference() const;
+  void _EnsureProjection() const;
+  txPoint _ProjectToCrs(const txPoint& point, const char* source) const;
+  txPoint _UnprojectFromCrs(const txPoint& point, const char* source) const;
+  bool _BuildProjectedCurve(const txCurve* curve, ProjectedCurve& projected,
+                            std::string& reason) const;
+  bool _BuildProjectedLaneState(LaneState& state, std::string& reason) const;
+  double _LaneGeometryArcAtStation(const LaneState& state, double s) const;
+  double _LaneStationAtGeometryArc(const LaneState& state, double geometry_s) const;
+  double _LaneWgs84TravelHeading(const LaneState& state, double geometry_s) const;
+  double _ConnectorWgs84Heading(const ConnectorGeometry& geometry, double arc) const;
+  bool _BuildLaneStates(roadpkid road_id, lanepkid lane_id, std::vector<LaneState>& states);
+  bool _ResolveLaneAtS(roadpkid road_id, lanepkid lane_id, double s, LaneState& state);
+  void _UpdateLaneState(LaneState& state, double s) const;
+  PositionWorld _ConvertLaneState2World(const PositionLane& lane, const LaneState& state) const;
+  bool _ResolveLaneAtWorld(const PositionWorld& world, LaneState& state, double& offset, double& yaw,
+                           double& projection_distance);
+  bool _ResolveLaneAtWorldCandidate(const txLanePtr& lane, const PositionWorld& world,
+                                    LaneState& state, double& offset, double& yaw,
+                                    double& projection_distance);
+  double _LaneStateZAtGeometry(const LaneState& state) const;
+  bool _ResolveConnectingIdentity(const txLaneLinkPtr& link, double& road_length, int64_t& lane_id,
+                                  std::string& reason) const;
+  bool _EvaluateConnectorLaneCenterOffset(const RoadMetadata& road, int64_t lane_id,
+                                          double station, double& center_offset,
+                                          std::string& reason) const;
+  bool _BuildPlanViewSamples(const RoadMetadata& road, PointVec& points,
+                             std::vector<double>& stations,
+                             std::vector<double>& headings, std::string& reason) const;
+  bool _BuildAnalyticLaneCurve(const RoadMetadata& road, int64_t lane_id, double start_s,
+                               double end_s, ProjectedCurve& curve,
+                               std::string& reason) const;
+  bool _InferConnectorLaneIdentity(const txLaneLinkPtr& link, const PointVec& local_points,
+                                   double& road_length, int64_t& lane_id,
+                                   std::string& reason) const;
+  bool _BuildConnectorGeometry(const txLaneLinkPtr& link, ConnectorGeometry& geometry) const;
+  bool _FindConnectorGeometry(roadpkid road_id, lanepkid lane_id, ConnectorGeometry& geometry) const;
+  double _InterpolateConnectorHeading(const ConnectorGeometry& geometry, double arc) const;
+  double _ConnectorSAtArc(const ConnectorGeometry& geometry, double arc) const;
+  bool _ConnectorArcFromS(const ConnectorGeometry& geometry, double s, double& arc) const;
+  PositionWorld _ConnectorWorldAtArc(const ConnectorGeometry& geometry, double arc, double offset,
+                                     const Orientation& orientation) const;
+  bool _WorldToConnectorLocal(const ConnectorGeometry& geometry, const PositionWorld& world,
+                              txPoint& local) const;
+  bool _ProjectToConnector(const ConnectorGeometry& geometry, double x, double y, double& arc,
+                           double& offset, double& heading, double& distance) const;
+  PositionWorld _ConvertConnectingLane2World(const PositionLane& lane);
+  Position _AdvanceLane(const PositionLane& lane, double distance, const std::string& direction);
+
  protected:
   /*! \~Chinese
    * @brief Position 转换函数, 实现 world 和 lane 相互转换.
@@ -102,15 +264,7 @@ class Map : public std::enable_shared_from_this<Map> {
    */
   Position ConvertPosition(const Position& position);
 
-  /*! \~Chinese
-   * @brief 计算并返回下一个位置点, world 坐标系.
-   *
-   * @param[in] world
-   * @param[in] distance 下一个点与当前点的沿车道中心线的距离（Unit: m).
-   * @param[in] direction 下一个点的朝向.
-   * @return PositionWorld
-   */
-  PositionWorld Next(const PositionWorld& world, double distance, std::string direction);
+  Position Next(const Position& position, double distance, const std::string& direction);
 };
 
 }  // namespace hadmap

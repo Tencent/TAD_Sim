@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # /*============================================================================
 # * \file wrapper_xodr.py
 # * \brief Generate xodr file conforming to OpenDRIVE (V1.4) standard.
@@ -20,7 +19,18 @@ from scenariogeneration import xodr
 
 from excel2asam.config import settings
 from excel2asam.openx.wrapper_xodr_factory import CreatJunctionRoads, CreatLanes, CreatPlanview
-from excel2asam.utils import KJunction, KLane, KMark, KRoad
+from excel2asam.utils import IdAllocator, KJunction, KLane, KMark, KRoad, validate_output_filename
+
+
+def _reset_scenariogeneration_id_state() -> None:
+    """Reset third-party process-global ID registries at the start of a run."""
+    for cls in (xodr.Object, xodr.SignalReference):
+        used_ids = getattr(cls, "_usedIDs", None)
+        if isinstance(used_ids, dict):
+            used_ids.clear()
+        counters = getattr(cls, "_IDCounter", None)
+        if isinstance(counters, dict):
+            counters.clear()
 
 
 @dataclass(order=True)
@@ -69,6 +79,7 @@ class WrapperJunctionersRoads:
     """[summary]"""
 
     odrminor: int
+    id_allocator: IdAllocator
 
     def __post_init__(self):
         pass
@@ -77,7 +88,7 @@ class WrapperJunctionersRoads:
         # self.roads, self.directjunction = CreatJunctionRoads().creat(kjunction.type, road)
         self.junctioners, self.roads = [], []
         if kjunction.type != settings.sys.l1.JunctionType.enum.none or kjunction.num > 0:
-            cjr = CreatJunctionRoads(road, kjunction.num, self.odrminor)
+            cjr = CreatJunctionRoads(road, kjunction.num, self.odrminor, self.id_allocator)
             self.junctioners, self.roads = cjr.creat(kjunction.type, kjunction)
 
     def get_result(self) -> Tuple:
@@ -93,7 +104,11 @@ class GenXodr:
     odrminor: int
 
     def __post_init__(self):
-        pass
+        _reset_scenariogeneration_id_state()
+        self.id_allocator = IdAllocator(
+            start_object_id=settings.sys.map.virtual.start_object_id,
+            start_signal_id=settings.sys.map.virtual.start_signal_id,
+        )
 
     def _format_road(self, scene: dict) -> KRoad:
         """
@@ -212,7 +227,7 @@ class GenXodr:
 
     def generate(self, scene: dict, func: Callable[..., Any] = None) -> None:
         # 获得生成的虚拟地图名称
-        name = scene[settings.sys.l0.cols.mapfile]
+        name = validate_output_filename(str(scene[settings.sys.l0.cols.mapfile]))
         print("\n ############################################# ")
         print(f"generating {name} ...")
         print(f"{scene['LogicId'] = }")
@@ -232,7 +247,7 @@ class GenXodr:
 
         # 获得 roads 和 junctioners
         print(f"{self.odrminor = }")
-        wjr = WrapperJunctionersRoads(self.odrminor)
+        wjr = WrapperJunctionersRoads(self.odrminor, self.id_allocator)
         wjr.set_junctioners_roads(self._format_junction(scene), road_base)
         junctioners, roads = wjr.get_result()
 

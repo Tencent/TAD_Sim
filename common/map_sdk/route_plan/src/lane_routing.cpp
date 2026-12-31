@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <deque>
 #include <iostream>
+#include <limits>
 #include <set>
 
 #include "routeplan/lane_routing.h"

@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.0)
 project(routingmap)
 
+if(MSVC)
+  add_compile_options(/utf-8)
+endif()
+
 set(datamodel_SOURCE_DIR "../datamodel")
 set(routeplan_SOURCE_DIR "../route_plan")
 set(engine_SOURCE_DIR "../map_engine")

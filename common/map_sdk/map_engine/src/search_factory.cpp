@@ -8,15 +8,13 @@
 #include "mapengine/remote_search.h"
 
 namespace hadmap {
-SearchFactory* SearchFactory::ins = NULL;
-
 SearchFactory::SearchFactory() {}
 
 SearchFactory::~SearchFactory() {}
 
 SearchFactory* SearchFactory::getInstance() {
-  if (ins == NULL) ins = new SearchFactory;
-  return ins;
+  static SearchFactory factory;
+  return &factory;
 }
 
 ISearchPtr SearchFactory::getSearchInterface(MAP_DATA_TYPE type, const std::string& info, bool doubleRoad) {
@@ -26,9 +24,10 @@ ISearchPtr SearchFactory::getSearchInterface(MAP_DATA_TYPE type, const std::stri
     return ISearchPtr(new CloudSearch(type, info));
   } else if (type == OPENDRIVE) {
     return ISearchPtr(new OpenDriveSearch(type, info, doubleRoad));
-  } else {
+  } else if (type == SQLITE) {
     return ISearchPtr(new LocalSearch(type, info));
   }
+  return nullptr;
 }
 
 ISearchPtr SearchFactory::getSearchAreaInterface(
@@ -40,8 +39,9 @@ ISearchPtr SearchFactory::getSearchAreaInterface(
     return ISearchPtr(new CloudSearch(type, info));
   } else if (type == OPENDRIVE) {
     return ISearchPtr(new OpenDriveSearch(type, info, map_range_list));
-  } else {
+  } else if (type == SQLITE) {
     return ISearchPtr(new LocalSearch(type, info));
   }
+  return nullptr;
 }
 }  // namespace hadmap

@@ -1,48 +1,63 @@
 # excel2asam
 
-The purpose of this project is to convert excel to xosc and xodr files,<br>
-define scene by Excel to generate scene file in OpenSCENARIO (.xosc) and OpenDRIVE (.xodr) format.
+Convert Excel scenario definitions into OpenSCENARIO (`.xosc`) and OpenDRIVE
+(`.xodr`) files.
 
-## coverage
+## Environment
 
-The coverage of OpenSCENARIO V1.0.0, and most of V1.1.0; OpenDRIVE 1.4 and 1.5.
-
-# Getting Started
-
-## prerequisites
-
-Git & Docker: should be installed.
-
-# Usage
-## build map_sdk_py
-Recompilation is only required when the code changes.
+The project is managed by [`uv`](https://docs.astral.sh/uv/) and supports
+CPython 3.9 and newer on Windows and Linux. No fixed Python version is stored
+in the repository.
 
 ```bash
-## run excel2asam local
-
-```bash
-# Write the scene definition in Excel according to the format requirements.
-cd /work/excel2asam
-# for local running excel mode
-python3 producer.py --input_mode=excel --input_data=../tests/testdata/virturalmapdemo.xlsm --pathdir_output=./output
+uv sync --group dev --group build
 ```
 
-## run excel2asam binary
+Select a specific interpreter when needed:
 
 ```bash
-# for linux binary
-./excel2asam --input_mode=excel --input_data=/work/tests/testdata/virturalmapdemo.xlsm --pathdir_output=./output --pathdir_catalog=/work/excel2asam/catalogs
+uv sync --python 3.12 --group dev --group build
 ```
 
-```powershell
-# for windows binary
-.\excel2asam.exe --input_mode=excel --input_data=D:\UGit\excel2asam\tests\testdata\virturalmapdemo.xlsm --pathdir_output=.\output --pathdir_catalog=.\Catalogs
-```
+## Native map extension
 
-# Running the tests
+`hadmap_py` is a Python 3.9 Stable ABI package. The native bridge uses
+`Py_LIMITED_API=0x03090000`, so one Windows or Linux artifact supports
+CPython 3.9 and later compatible CPython releases.
 
 ```bash
-# execution testing
-cd /work/tests
-pytest test_xxx.py
+uv run --group build python excel2asam/apis/generate_python_by_grpcio.py
+uv run --python 3.9 --group build python tools/build_map_sdk_py.py
+```
+
+## Run
+
+```bash
+uv run python excel2asam/producer.py \
+  --input_mode=excel \
+  --input_data=tests/testdata/场景语义-虚拟地图-预期成功.xlsm \
+  --pathdir_catalogs=tests/testdata/catalogs \
+  --pathdir_output=./output
+```
+
+## Tests
+
+```bash
+uv run pytest tests map_sdk_py/tests --ignore=tests/test_xsd.py
+```
+
+After generating scenarios, validate their OpenSCENARIO/OpenDRIVE schemas:
+
+```bash
+uv run pytest tests/test_xsd.py --f=./data/scenario
+```
+
+## Package
+
+```bash
+# Windows
+build.bat
+
+# Linux
+bash build.sh
 ```

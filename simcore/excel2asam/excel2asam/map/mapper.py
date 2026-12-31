@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # /*============================================================================
 # * \file formater.py
 # * \brief Read excel info which define by user, and then format info for gen xosc and xodr.
@@ -33,7 +32,10 @@ class VirtualMapper:
 
     def _set_mapfile(self) -> pd.Series:
         logger.opt(lazy=True).debug("设置虚拟地图名称")
-        return self.scenes[settings.sys.l0.cols.route_param].cat.rename_categories(
+        route_param = self.scenes[settings.sys.l0.cols.route_param]
+        if not isinstance(route_param.dtype, pd.CategoricalDtype):
+            route_param = route_param.astype("category")
+        return route_param.cat.rename_categories(
             lambda x: x + settings.sys.map.virtual.suffix
         )
 
@@ -108,16 +110,12 @@ class VirtualMapper:
 
     def _serialize_wpt(self, row: np.ndarray) -> Waypoint:
         # print(f"{row = }")
-        return Waypoint(
-            position=Position(
-                lane=PositionLane(
-                    road_id=int(row[0]),
-                    lane_id=int(row[1]),
-                    offset=row[2],
-                    s=row[3],
-                    orientation=Orientation(h=row[4], p=0.0, r=0.0),
-                ),
-            ),
+        return Waypoint.from_lane_values(
+            road_id=int(row[0]),
+            lane_id=int(row[1]),
+            offset=row[2],
+            s=row[3],
+            h=row[4],
         )
 
     def _define_mapping(self) -> dict:
@@ -184,7 +182,10 @@ class VirtualMapper:
             return np.zeros(len(dfn))
 
         # 当前 hname 的参考者的纵向相对距离 (参考为 Ego 时为 0)
-        rel_ref_colname = dfn[f"{hname}.Rel.Ref"].cat.rename_categories(lambda x: f"{x}{relname}")
+        rel_ref = dfn[f"{hname}.Rel.Ref"]
+        if not isinstance(rel_ref.dtype, pd.CategoricalDtype):
+            rel_ref = rel_ref.astype("category")
+        rel_ref_colname = rel_ref.cat.rename_categories(lambda x: f"{x}{relname}")
 
         idx, cols = pd.factorize(rel_ref_colname)
 
@@ -224,8 +225,9 @@ class VirtualMapper:
     def _set_wpts_start(self, hname: str, cond: pd.Series, cond_route: pd.Series, route1: pd.Series) -> np.ndarray:
         logger.opt(lazy=True).info(f"设置 {hname}.Ini.Wpts Start")
 
-        cond_route_none = self.scenes.loc[cond, f"{hname}.Ini.Route"] == int(settings.sys.l4.route.transfer.values()[0])
-        cond_route_opp = self.scenes.loc[cond, f"{hname}.Ini.Route"] == int(settings.sys.l4.route.transfer.values()[17])
+        route_transfer_values = list(settings.sys.l4.route.transfer.values())
+        cond_route_none = self.scenes.loc[cond, f"{hname}.Ini.Route"] == int(route_transfer_values[0])
+        cond_route_opp = self.scenes.loc[cond, f"{hname}.Ini.Route"] == int(route_transfer_values[17])
 
         # 设置起点的 road_id 值
         self.scenes.loc[cond, self.wpt_cols[0]] = self.start_road_id + route1.str[0]
@@ -266,13 +268,15 @@ class VirtualMapper:
                 - self._get_ref_value(cond, hname, ".Rel.Side")
             )
 
-        return np.apply_along_axis(self._serialize_wpt, 1, self.scenes.loc[cond, self.wpt_cols].to_numpy())
+        rows = self.scenes.loc[cond, self.wpt_cols].to_numpy()
+        return np.asarray([self._serialize_wpt(row) for row in rows], dtype=object)
 
     def _set_wpts_end(self, hname: str, cond: pd.Series, cond_route: pd.Series, route1: pd.Series) -> np.ndarray:
         logger.opt(lazy=True).info(f"设置 {hname}.Ini.Wpts End")
 
-        cond_route_none = self.scenes.loc[cond, f"{hname}.Ini.Route"] == int(settings.sys.l4.route.transfer.values()[0])
-        cond_route_opp = self.scenes.loc[cond, f"{hname}.Ini.Route"] == int(settings.sys.l4.route.transfer.values()[17])
+        route_transfer_values = list(settings.sys.l4.route.transfer.values())
+        cond_route_none = self.scenes.loc[cond, f"{hname}.Ini.Route"] == int(route_transfer_values[0])
+        cond_route_opp = self.scenes.loc[cond, f"{hname}.Ini.Route"] == int(route_transfer_values[17])
 
         # 设置终点的 road_id 值
         self.scenes.loc[cond, self.wpt_cols[0]] = self.start_road_id + route1.str[1]
@@ -289,7 +293,8 @@ class VirtualMapper:
         )
 
         #
-        end_wpts = np.apply_along_axis(self._serialize_wpt, 1, self.scenes.loc[cond, self.wpt_cols].to_numpy())
+        rows = self.scenes.loc[cond, self.wpt_cols].to_numpy()
+        end_wpts = np.asarray([self._serialize_wpt(row) for row in rows], dtype=object)
 
         return np.where(~(cond_route_none | cond_route_opp), end_wpts, np.where(hname == "Ego", end_wpts, 0))
 
@@ -305,6 +310,7 @@ class VirtualMapper:
         设置虚拟地图时, "Ego.Ini.Wpts" 和 "Npc.Ini.Wpts" 的值
         """
         logger.opt(lazy=True).info("set_wpts_virtualmap")
+        self.scenes = self.scenes.reset_index(drop=True)
 
         # 设置 mapfile 虚拟地图名称, 后续生成地图名字(带后缀)
         self.scenes[settings.sys.l0.cols.mapfile] = self._set_mapfile()
@@ -327,8 +333,10 @@ class VirtualMapper:
             if hname == "Ego":
                 self.scenes.loc[cond, "Ego.Ini.Laneid"] = pd.Series(self._set_lane_id(cond), dtype="int8[pyarrow]")
 
-            cond_route = self.scenes.loc[cond, f"{hname}.Ini.Route"] == int(settings.sys.l4.route.transfer.values()[0])
-            route1 = self.scenes.loc[cond, f"{hname}.Ini.Route"].map(self._define_mapping())
+            cond_route = self.scenes.loc[cond, f"{hname}.Ini.Route"] == int(
+                next(iter(settings.sys.l4.route.transfer.values()))
+            )
+            route1 = self.scenes.loc[cond, f"{hname}.Ini.Route"].map(self._define_mapping()).astype(object)
 
             self.scenes.loc[cond, f"{hname}.Ini.Wpts"] = pd.Series(
                 data=np.column_stack(
@@ -377,10 +385,19 @@ class RealMapper:
         设置真实地图时, "Ego.Ini.Wpts" 和 "Npc.Ini.Wpts" 的值
         """
         logger.opt(lazy=True).info("set_wpts_realmap")
+        self.scenes = self.scenes.reset_index(drop=True)
 
         # 将 param 参数的所有 wpt 的 position 类型统一为 lane
         for key, route in self.param.items():
-            self.param[key] = [Waypoint(map=self.map_manager.hadmap, position=position) for position in route]
+            self.param[key] = [
+                item
+                if isinstance(item, Waypoint) and item.map is self.map_manager.hadmap
+                else Waypoint(
+                    map=self.map_manager.hadmap,
+                    position=item.position if isinstance(item, Waypoint) else item,
+                )
+                for item in route
+            ]
         logger.opt(lazy=True).debug(f"finished param format: {self.param}")
 
         # 1. 方法 np.vectorize
@@ -422,7 +439,7 @@ class RealMapper:
 
         # 3. Npc info and set xodr
         # for i in range(1, self.scenes[settings.sys.l0.cols.allnum_npc].max() + 1):
-        route_none_value = int(settings.sys.l4.route.transfer.values()[0])
+        route_none_value = int(next(iter(settings.sys.l4.route.transfer.values())))
         for hname in [f"Npc{i}" for i in range(1, self.scenes[settings.sys.l0.cols.allnum_npc].max() + 1)]:
             # 处理整列都不存在 Rel.Ref 关系的 Npc 列情况
             if f"{hname}.Rel.Ref" not in self.scenes.columns:

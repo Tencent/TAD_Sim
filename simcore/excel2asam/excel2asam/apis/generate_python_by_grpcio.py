@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 # 1. 获取当前脚本所在的目录, 使用 pathlib 库
@@ -38,7 +39,7 @@ for pathfile in pathfiles:
     # 注意这里使用了 pathlib 的语法
     subprocess.run(
         [
-            "python3",
+            sys.executable,
             "-m",
             "grpc_tools.protoc",
             f"--proto_path={pathdir}",

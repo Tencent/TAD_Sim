@@ -21,6 +21,8 @@ class TXSIMMAP_API txRoad : public txLinkObject {
 
   txRoad(const txRoad& roadIns);
 
+  txRoad(const txRoad& roadIns, bool withSections);
+
   virtual ~txRoad();
 
  public:

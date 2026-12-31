@@ -93,6 +93,15 @@ struct PositionLane {
    * @return PositionLane&
    */
   const PositionLane operator/(const double d) const;
+
+  bool isPresent() const {
+    return present_ || road_id != 0 || lane_id != 0 || offset != 0.0 || s != 0.0 ||
+           orientation.h != 0.0 || orientation.p != 0.0 || orientation.r != 0.0;
+  }
+  void markPresent() { present_ = true; }
+
+ private:
+  bool present_ = false;
 };
 
 }  // namespace hadmap

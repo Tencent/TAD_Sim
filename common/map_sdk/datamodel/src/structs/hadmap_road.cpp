@@ -34,10 +34,15 @@ txRoad::txRoad(roadpkid id, const std::string& name) : instancePtr(new RoadData)
   memcpy(instancePtr->data.name, name.c_str(), name.length() + 1);
 }
 
-txRoad::txRoad(const txRoad& road) : instancePtr(new RoadData) {
+txRoad::txRoad(const txRoad& road) : txRoad(road, true) {}
+
+txRoad::txRoad(const txRoad& road, bool withSections) : instancePtr(new RoadData) {
   instancePtr->data = road.instancePtr->data;
-  instancePtr->geom = new txLineCurve;
-  instancePtr->geom->clone(road.getGeometry());
+  if (road.getGeometry()) {
+    instancePtr->geom = new txLineCurve;
+    instancePtr->geom->clone(road.getGeometry());
+  }
+  if (!withSections) return;
 
   // section init
   txSections& sections = road.instancePtr->sections;

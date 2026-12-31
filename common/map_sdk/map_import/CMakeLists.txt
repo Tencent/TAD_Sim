@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.0)
 project(mapimport)
 
+if(MSVC)
+  add_compile_options(/utf-8)
+endif()
+
 set(datamodel_SOURCE_DIR "../datamodel")
 
 if(PROJ_NEW_API)
@@ -27,7 +31,15 @@ if(WIN32)
 
   set(TINYXMLLIB tinyxml2::tinyxml2)
 else()
-  find_package(tinyxml2 CONFIG REQUIRED)
+  find_package(tinyxml2 CONFIG QUIET)
+  if(TARGET tinyxml2::tinyxml2)
+    set(TINYXMLLIB tinyxml2::tinyxml2)
+  else()
+    find_library(TINYXML2_LIBRARY NAMES tinyxml2 REQUIRED)
+    find_path(TINYXML2_INCLUDE_DIR NAMES tinyxml2.h REQUIRED)
+    include_directories(${TINYXML2_INCLUDE_DIR})
+    set(TINYXMLLIB ${TINYXML2_LIBRARY})
+  endif()
   add_definitions(-fPIC -std=c++11)
 
   if(UE)
@@ -38,7 +50,6 @@ else()
     set(CPPLIB ${UE_DIR}/lib/Linux/x86_64-unknown-linux-gnu/libc++.a)
   endif(UE)
 
-  set(TINYXMLLIB tinyxml2)
 endif(WIN32)
 
 add_definitions(-DTXSIMMAP_API)

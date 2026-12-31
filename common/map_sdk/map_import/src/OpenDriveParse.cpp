@@ -9,6 +9,7 @@
 #include <iomanip>
 #include <iostream>
 #include <limits>
+#include <memory>
 
 #include <set>
 #include <thread>
@@ -62,12 +63,12 @@ bool ODParse::parse(const std::string& data_path) {
   tx_objects.clear();
   // txlog::debug("start parse map");
   tinyxml2::XMLDocument _doc;
-  _doc.LoadFile(data_path.c_str());
-
-  tinyxml2::XMLElement* _root = _doc.RootElement();
+  if (_doc.LoadFile(data_path.c_str()) != XML_SUCCESS) return false;
+  tinyxml2::XMLElement* _root = _doc.FirstChildElement("OpenDRIVE");
   if (_root == nullptr) return false;
   // txlog::debug("start parse header");
   tinyxml2::XMLElement* _header = _root->FirstChildElement("header");
+  if (!_header) return false;
 
   od_header.parse(_header);
   od_header.getBBox(_north, _south, _east, _west);
@@ -98,13 +99,15 @@ bool ODParse::parse(const std::string& data_path) {
   tinyxml2::XMLElement* _road = _root->FirstChildElement("road");
   while (_road) {
     ODRoadPtr _cur_road_ptr(new ODRoad);
-    _cur_road_ptr->parse(_road);
+    const auto* plan = _road->FirstChildElement("planView");
+    if (!plan || !plan->FirstChildElement("geometry") || !_cur_road_ptr->parse(_road)) return false;
     roads.push_back(_cur_road_ptr);
     _road = _road->NextSiblingElement("road");
   }
 #ifdef PROJ_NEW_API
 
-  PJ_CONTEXT* C = proj_context_create();
+  std::unique_ptr<PJ_CONTEXT, decltype(&proj_context_destroy)> context(proj_context_create(), proj_context_destroy);
+  PJ_CONTEXT* C = context.get();
   PJ* P = proj_create_crs_to_crs(C, od_header.getGeoRef().c_str(), target_geo_ref.c_str(), /*  EPSG:4326 */
                                  NULL);
   if (!P) {
@@ -114,8 +117,9 @@ bool ODParse::parse(const std::string& data_path) {
   }
   if (!P) {
     txlog::printf("proj4 pj err\t");
-    return true;
+    return false;
   }
+  std::unique_ptr<PJ, decltype(&proj_destroy)> projection(P, proj_destroy);
 
 #else
   projPJ pj_merc = pj_init_plus(od_header.getGeoRef().c_str());
@@ -126,7 +130,9 @@ bool ODParse::parse(const std::string& data_path) {
   projPJ pj_latlong = pj_init_plus(target_geo_ref.c_str());
   if (!pj_merc || !pj_latlong) {
     txlog::printf("proj4 pj err\t");
-    return true;
+    if (pj_merc) pj_free(pj_merc);
+    if (pj_latlong) pj_free(pj_latlong);
+    return false;
   }
 #endif
 
@@ -394,9 +400,9 @@ bool ODParse::parse(const std::string& data_path) {
       obj->setPos(points.front().x, points.front().y, points.front().z);
     }
   }
-#ifdef PROJ_NEW_API
-  proj_destroy(P);
-  proj_context_destroy(C);
+#ifndef PROJ_NEW_API
+  pj_free(pj_merc);
+  pj_free(pj_latlong);
 #endif
   return true;
 }
@@ -410,14 +416,15 @@ bool ODParse::parseArea(const std::string& data_path, AreaPointVec ptr) {
   tx_objects.clear();
 
   tinyxml2::XMLDocument _doc;
-  _doc.LoadFile(data_path.c_str());
-
-  tinyxml2::XMLElement* _root = _doc.RootElement();
+  if (_doc.LoadFile(data_path.c_str()) != XML_SUCCESS) return false;
+  tinyxml2::XMLElement* _root = _doc.FirstChildElement("OpenDRIVE");
   if (_root == nullptr) return false;
   tinyxml2::XMLElement* _header = _root->FirstChildElement("header");
+  if (!_header) return false;
 
   od_header.parse(_header);
   od_header.getBBox(_north, _south, _east, _west);
+  generateHeaderPtr(od_header);
 
   // parse junction info
   tinyxml2::XMLElement* junc_elem = _root->FirstChildElement("junction");
@@ -439,7 +446,8 @@ bool ODParse::parseArea(const std::string& data_path, AreaPointVec ptr) {
     ctl_elem = ctl_elem->NextSiblingElement("controller");
   }
 #ifdef PROJ_NEW_API
-  PJ_CONTEXT* C = proj_context_create();
+  std::unique_ptr<PJ_CONTEXT, decltype(&proj_context_destroy)> context(proj_context_create(), proj_context_destroy);
+  PJ_CONTEXT* C = context.get();
   PJ* lon2mer = proj_create_crs_to_crs(C, target_geo_ref.c_str(), /*  EPSG:4326 */
                                        od_header.getGeoRef().c_str(), NULL);
   if (!lon2mer) {
@@ -449,8 +457,9 @@ bool ODParse::parseArea(const std::string& data_path, AreaPointVec ptr) {
   }
   if (!lon2mer) {
     txlog::printf("proj4 pj err\t");
-    return true;
+    return false;
   }
+  std::unique_ptr<PJ, decltype(&proj_destroy)> areaProjection(lon2mer, proj_destroy);
 #else
   projPJ pj_merc1 = pj_init_plus(od_header.getGeoRef().c_str());
   if (!pj_merc1) {
@@ -460,7 +469,9 @@ bool ODParse::parseArea(const std::string& data_path, AreaPointVec ptr) {
   projPJ pj_latlong1 = pj_init_plus(target_geo_ref.c_str());
   if (!pj_merc1 || !pj_latlong1) {
     txlog::printf("proj4 pj err\t");
-    return true;
+    if (pj_merc1) pj_free(pj_merc1);
+    if (pj_latlong1) pj_free(pj_latlong1);
+    return false;
   }
 #endif
   // transform ptr 2 enu
@@ -489,7 +500,10 @@ bool ODParse::parseArea(const std::string& data_path, AreaPointVec ptr) {
     tmpRecVec.push_back(pointsa);
   }
 #ifdef PROJ_NEW_API
-  proj_destroy(lon2mer);
+  areaProjection.reset();
+#else
+  pj_free(pj_latlong1);
+  pj_free(pj_merc1);
 #endif
 
   // parse road info
@@ -498,6 +512,8 @@ bool ODParse::parseArea(const std::string& data_path, AreaPointVec ptr) {
   tinyxml2::XMLElement* _road = _root->FirstChildElement("road");
   while (_road) {
     ODRoadPtr _cur_road_ptr(new ODRoad);
+    const auto* plan = _road->FirstChildElement("planView");
+    if (!plan || !plan->FirstChildElement("geometry")) return false;
     bool ret = _cur_road_ptr->parse(_road, _west, _south, tmpRecVec);
     if (ret) {
       roads.push_back(_cur_road_ptr);
@@ -674,8 +690,9 @@ bool ODParse::parseArea(const std::string& data_path, AreaPointVec ptr) {
   }
   if (!P) {
     txlog::printf("proj4 pj err\t");
-    return true;
+    return false;
   }
+  std::unique_ptr<PJ, decltype(&proj_destroy)> projection(P, proj_destroy);
 #else
   projPJ pj_merc = pj_init_plus(od_header.getGeoRef().c_str());
   if (!pj_merc) {
@@ -685,7 +702,9 @@ bool ODParse::parseArea(const std::string& data_path, AreaPointVec ptr) {
   projPJ pj_latlong = pj_init_plus(target_geo_ref.c_str());
   if (!pj_merc || !pj_latlong) {
     txlog::printf("proj4 pj err\t");
-    return true;
+    if (pj_merc) pj_free(pj_merc);
+    if (pj_latlong) pj_free(pj_latlong);
+    return false;
   }
 
 #endif
@@ -811,12 +830,9 @@ bool ODParse::parseArea(const std::string& data_path, AreaPointVec ptr) {
       obj->setPos(points.front().x, points.front().y, points.front().z);
     }
   }
-#ifdef PROJ_NEW_API
-  proj_destroy(lon2mer);
-#endif
-
-#ifdef PROJ_NEW_API
-  proj_context_destroy(C);
+#ifndef PROJ_NEW_API
+  pj_free(pj_merc);
+  pj_free(pj_latlong);
 #endif
   return true;
 }

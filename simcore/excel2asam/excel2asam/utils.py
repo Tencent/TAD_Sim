@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # /*============================================================================
 # * \file utils.py
 # *
@@ -16,17 +15,17 @@ import subprocess
 import time
 from ast import literal_eval
 from collections import defaultdict, deque
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import wraps
 from pathlib import Path
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Type, Union, cast
 
-import excel2asam.exceptions as exp
 import numpy as np
 import pandas as pd
 from dynaconf import Dynaconf
 from loguru import logger
 
+import excel2asam.exceptions as exp
 from excel2asam.config import settings
 from excel2asam.map.lib.hadmap_py import Waypoint
 
@@ -275,6 +274,45 @@ def raise_error_reason_by_diff(cols1: list, cols2: list) -> None:
         raise exp.ColumnsDefineNotFoundError(f"ColumnsDefineNotFoundError: Without columns of: {reason}")
 
 
+class IdAllocator:
+    """Allocate object and signal IDs within a single generation run."""
+
+    def __init__(self, start_object_id: int, start_signal_id: int) -> None:
+        self._next_object_id = int(start_object_id)
+        self._next_signal_id = int(start_signal_id)
+
+    def next_object_id(self) -> int:
+        value = self._next_object_id
+        self._next_object_id += 1
+        return value
+
+    def next_signal_id(self) -> int:
+        value = self._next_signal_id
+        self._next_signal_id += 1
+        return value
+
+
+def validate_output_filename(filename: str) -> str:
+    """Reject paths that would escape the configured output directory."""
+    if not isinstance(filename, str):
+        raise TypeError("Output filename must be a string")
+
+    path = Path(filename)
+    if (
+        not filename
+        or filename in {".", ".."}
+        or "/" in filename
+        or "\\" in filename
+        or "\x00" in filename
+        or ":" in filename
+        or path.is_absolute()
+        or path.drive
+        or path.name != filename
+    ):
+        raise ValueError(f"Invalid output filename {filename!r}: use a plain filename without path separators")
+    return filename
+
+
 def process_range(total: int, interval: int, ini: int, func: Callable[..., Any], *args: Any) -> None:
     if not isinstance(total, int) or total <= 0:
         raise ValueError("total must be a positive integer")
@@ -325,6 +363,9 @@ class SceneFilter:
     场景过滤器，用于处理场景数据.
     """
 
+    store_invalids: bool = True
+    invalid_count: int = field(default=0, init=False, compare=False)
+
     def __post_init__(self):
         """
         初始化 SceneFilter 实例.
@@ -361,15 +402,19 @@ class SceneFilter:
             pd.DataFrame: 处理后的场景数据
         """
         if (~keep_cond).any():
-            ids = df.loc[~keep_cond, self.cols_common]
-            ids[settings.sys.l0.cols.reason] = reason
-            ids[settings.sys.l0.cols.assessment] = assessment
+            invalid_mask = ~keep_cond
+            invalid_count = int(invalid_mask.sum())
+            self.invalid_count += invalid_count
+            if self.store_invalids:
+                ids = df.loc[invalid_mask, self.cols_common]
+                ids[settings.sys.l0.cols.reason] = reason
+                ids[settings.sys.l0.cols.assessment] = assessment
 
-            # 拼接到 invalids, 且重新设置索引从 1 开始
-            self.invalids = self.invalids.merge(ids, how="outer")
-            self.invalids.index = self.invalids.index + 1
+                # 拼接到 invalids, 且重新设置索引从 1 开始
+                self.invalids = self.invalids.merge(ids, how="outer")
+                self.invalids.index = self.invalids.index + 1
 
-            logger.opt(lazy=True).info(f"{settings.sys.l0.cols.reason}: {reason}, Delete invalid scenes: {len(ids)}")
+            logger.opt(lazy=True).info(f"{settings.sys.l0.cols.reason}: {reason}, Delete invalid scenes: {invalid_count}")
 
             # 保留删选后的场景行
             df = df[keep_cond].reset_index(drop=True)
@@ -426,9 +471,11 @@ class DtypeConverter:
         max_min_values = self.df[int_cols].fillna(0).agg(["max", "min"])
 
         # 计算列范围与类型范围的交集
+        min_values = max_min_values.loc["min"].to_numpy(dtype=float)
+        max_values = max_min_values.loc["max"].to_numpy(dtype=float)
         intersection = np.logical_and(
-            max_min_values.loc["min"].values[:, None] >= type_ranges[:, 0],
-            max_min_values.loc["max"].values[:, None] <= type_ranges[:, 1],
+            min_values[:, None] >= type_ranges[:, 0],
+            max_values[:, None] <= type_ranges[:, 1],
         )
 
         # 找到匹配的类型并返回对应的字符串

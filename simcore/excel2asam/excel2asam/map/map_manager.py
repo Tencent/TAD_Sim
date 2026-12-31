@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # /*============================================================================
 # * \file mapper.py
 # * \brief hadmap info calculation.
@@ -11,12 +10,13 @@
 # /*============================================================================
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List
 
 from loguru import logger
 
+import excel2asam.exceptions as exp
 from excel2asam.map.lib.hadmap_py import Map, Waypoint
 
 
@@ -25,12 +25,15 @@ class MapManager:
     """地图方法封装, 使用上下文管理器方式"""
 
     pathfile: Path
+    errors: List[str] = field(init=False, default_factory=list, compare=False, repr=False)
 
     def __post_init__(self):
         """初始化 MapManager 类"""
         logger.opt(lazy=True).info("Loading hadmap")
         self.hadmap = Map()
-        self.hadmap.load(str(self.pathfile))
+        if not self.hadmap.load(str(self.pathfile)):
+            self.hadmap.release()
+            raise exp.MapConfigError(f"Failed to load map file: {self.pathfile}")
         logger.opt(lazy=True).info("Finished Load hadmap")
 
     def __enter__(self):
@@ -63,12 +66,13 @@ class MapManager:
                 output_wpt.update(lane_id=-rel_side, offset=rel_lat, h=ini_heading)
                 new_wpts.append(output_wpt)
         except Exception as e:
-            logger.opt(lazy=True).error(
-                (
-                    f"Get Error: {e}",
-                    f"Input info: {wpt.position = } {rel_side = } {rel_long = } {rel_lat = } {ini_heading =}",
-                )
+            message = (
+                f"Failed to calculate relative waypoint: {e}; "
+                f"input={wpt.position!r}, rel_side={rel_side}, rel_long={rel_long}, "
+                f"rel_lat={rel_lat}, ini_heading={ini_heading}"
             )
+            self.errors.append(message)
+            logger.opt(lazy=True).error(message)
 
         return new_wpts
 

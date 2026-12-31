@@ -257,7 +257,7 @@ class CloudApi:
 
         if start < len(concrete):
             gtask.concretes.extend(
-                concrete.loc[start:end].apply(
+                concrete.iloc[start : end + 1].apply(
                     lambda x: task_generalized_pb2.ConcreteScenario(  # type: ignore
                         labels=re.split(settings.sys.split_symbol, x[settings.sys.generalized.cols.label]),
                         description=x[settings.sys.generalized.cols.description],
@@ -273,7 +273,7 @@ class CloudApi:
 
         if start < len(invalids):
             gtask.unqualifieds.extend(
-                invalids.loc[start:end]
+                invalids.iloc[start : end + 1]
                 .astype(str)
                 .fillna("")
                 .apply(

@@ -5,6 +5,7 @@
 //
 
 #pragma once
+#include <memory>
 #include "DataParse.h"
 #include "structs/hadmap_curve.h"
 #include "structs/hadmap_header.h"
@@ -149,13 +150,10 @@ class TXSIMMAP_API OpenDriveOutput {
   double getHdg(const hadmap::txPoint frontPoint, const hadmap::txPoint nextPoint);
 
   // XML document
-  tinyxml2::XMLDocument* doc;
+  std::unique_ptr<tinyxml2::XMLDocument> doc;
 
   // Reference point
   txPoint m_refPoint;
-
-  // File path
-  const char* m_filePath;
 
   // Init member
   bool m_isInit = false;

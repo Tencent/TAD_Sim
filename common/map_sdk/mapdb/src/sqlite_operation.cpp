@@ -26,6 +26,22 @@
 #endif
 
 namespace hadmap {
+static bool finishWrite(sqlite3* db, bool complete) {
+  if (complete && sqlitePackage::execSql(db, "COMMIT")) return true;
+  sqlitePackage::execSql(db, "ROLLBACK");
+  return false;
+}
+
+bool sqliteOperation::writeTransaction(const std::function<bool()>& write) {
+  if (!sqlitePackage::execSql(dbPtr, "BEGIN IMMEDIATE")) return false;
+  try {
+    return finishWrite(dbPtr, write());
+  } catch (...) {
+    sqlitePackage::execSql(dbPtr, "ROLLBACK");
+    throw;
+  }
+}
+
 static const double g_lane_width = 3.75;
 static const double g_meter_to_deg = 1.0 / 111000.0;
 static const double g_box_buffer = g_lane_width * g_meter_to_deg * 3;
@@ -1244,6 +1260,7 @@ bool sqliteOperation::insertTasks(hadmap::tx_task_vec& tasks) {
                     " (name, srs, x, y,z,longitude_ref,latitude_ref, heading, pitch, roll)"
                     " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
   sqliteStmtPtr stmt(dbPtr, sql);
+  if (!stmt.status()) return false;
   bool complete = true;
   for (size_t i = 0; i < tasks.size(); i++) {
     const hadmap::tx_task_t& task = tasks[i];
@@ -1284,7 +1301,8 @@ bool sqliteOperation::insertRoads(hadmap::tx_road_vec& roads) {
     std::cerr << "failed to prepare insert road." << std::endl;
     return false;
   }
-  sqlite3_exec(dbPtr, "begin;", 0, 0, 0);
+  const bool ownTransaction = sqlite3_get_autocommit(dbPtr) != 0;
+  if (ownTransaction && !sqlitePackage::execSql(dbPtr, "BEGIN")) return false;
 
   int index_base = 1;
   bool complete = true;
@@ -1342,7 +1360,7 @@ bool sqliteOperation::insertRoads(hadmap::tx_road_vec& roads) {
     super_elevation.release();
     geom.release();
   }
-  sqlite3_exec(dbPtr, "commit;", 0, 0, 0);
+  if (ownTransaction) complete = finishWrite(dbPtr, complete);
   return complete;
 }
 
@@ -1360,7 +1378,8 @@ bool sqliteOperation::insertLanes(hadmap::tx_lane_vec& lanes) {
     return false;
   }
 
-  sqlite3_exec(dbPtr, "begin;", 0, 0, 0);
+  const bool ownTransaction = sqlite3_get_autocommit(dbPtr) != 0;
+  if (ownTransaction && !sqlitePackage::execSql(dbPtr, "BEGIN")) return false;
   bool complete = true;
   sqlite3_blob_data geom;
   for (hadmap::tx_lane_vec::iterator iter = lanes.begin(); iter != lanes.end(); ++iter) {
@@ -1390,7 +1409,7 @@ bool sqliteOperation::insertLanes(hadmap::tx_lane_vec& lanes) {
 
     geom.release();
   }
-  sqlite3_exec(dbPtr, "commit;", 0, 0, 0);
+  if (ownTransaction) complete = finishWrite(dbPtr, complete);
   stmt.finalize();
 
   return complete;
@@ -1405,7 +1424,8 @@ bool sqliteOperation::insertLaneBoundaries(hadmap::tx_laneboundary_vec& boundari
     std::cerr << "failed to prepare insert boundary." << std::endl;
     return false;
   }
-  sqlite3_exec(dbPtr, "begin;", 0, 0, 0);
+  const bool ownTransaction = sqlite3_get_autocommit(dbPtr) != 0;
+  if (ownTransaction && !sqlitePackage::execSql(dbPtr, "BEGIN")) return false;
   bool complete = true;
   int index_base = 1;
   sqlite3_blob_data geom;
@@ -1430,7 +1450,7 @@ bool sqliteOperation::insertLaneBoundaries(hadmap::tx_laneboundary_vec& boundari
 
     geom.release();
   }
-  sqlite3_exec(dbPtr, "commit;", 0, 0, 0);
+  if (ownTransaction) complete = finishWrite(dbPtr, complete);
   return complete;
 }
 
@@ -1445,7 +1465,8 @@ bool sqliteOperation::insertLaneLinks(hadmap::tx_lanelink_vec& lanelinks) {
     std::cerr << "failed to prepare insert lane link." << std::endl;
     return false;
   }
-  sqlite3_exec(dbPtr, "begin;", 0, 0, 0);
+  const bool ownTransaction = sqlite3_get_autocommit(dbPtr) != 0;
+  if (ownTransaction && !sqlitePackage::execSql(dbPtr, "BEGIN")) return false;
   bool complete = true;
   sqlite3_blob_data blob;
   int index_base = 1;
@@ -1474,7 +1495,7 @@ bool sqliteOperation::insertLaneLinks(hadmap::tx_lanelink_vec& lanelinks) {
     sqlite3_reset(stmt);
     blob.release();
   }
-  sqlite3_exec(dbPtr, "commit;", 0, 0, 0);
+  if (ownTransaction) complete = finishWrite(dbPtr, complete);
   stmt.finalize();
 
   return complete;
@@ -1489,7 +1510,8 @@ bool sqliteOperation::insertObjects(hadmap::tx_object_vec& objects) {
     std::cerr << "failed to prepare insert objects." << std::endl;
     return false;
   }
-  sqlite3_exec(dbPtr, "begin;", 0, 0, 0);
+  const bool ownTransaction = sqlite3_get_autocommit(dbPtr) != 0;
+  if (ownTransaction && !sqlitePackage::execSql(dbPtr, "BEGIN")) return false;
   bool complete = true;
   for (hadmap::tx_object_vec::iterator iter = objects.begin(); iter != objects.end(); ++iter) {
     sqlite3_bind_int(stmt, 1, iter->pkid);
@@ -1504,7 +1526,7 @@ bool sqliteOperation::insertObjects(hadmap::tx_object_vec& objects) {
     sqlite3_clear_bindings(stmt);
     sqlite3_reset(stmt);
   }
-  sqlite3_exec(dbPtr, "commit;", 0, 0, 0);
+  if (ownTransaction) complete = finishWrite(dbPtr, complete);
   // insert tx od object
   return complete;
 }
@@ -1525,7 +1547,8 @@ bool sqliteOperation::insertObjectGeoms(hadmap::tx_object_geom_vec& geoms) {
   std::vector<double> sizes;
   hadmap::Points3d linestring;
   sqlite3_blob_data blob;
-  sqlite3_exec(dbPtr, "begin;", 0, 0, 0);
+  const bool ownTransaction = sqlite3_get_autocommit(dbPtr) != 0;
+  if (ownTransaction && !sqlitePackage::execSql(dbPtr, "BEGIN")) return false;
   bool complete = true;
   for (hadmap::tx_object_geom_vec::iterator iter = geoms.begin(); iter != geoms.end(); ++iter) {
     int index = 0;
@@ -1561,9 +1584,9 @@ bool sqliteOperation::insertObjectGeoms(hadmap::tx_object_geom_vec& geoms) {
     sqlite3_reset(stmt);
     iter->pkid = sqlitePackage::getLastInsertedRowid(dbPtr);
   }
-  sqlite3_exec(dbPtr, "commit;", 0, 0, 0);
+  if (ownTransaction) complete = finishWrite(dbPtr, complete);
 
-  return true;
+  return complete;
 }
 
 bool sqliteOperation::insertObjectGeomRels(hadmap::tx_object_geom_rel_vec& geom_rels) {
@@ -1575,7 +1598,8 @@ bool sqliteOperation::insertObjectGeomRels(hadmap::tx_object_geom_rel_vec& geom_
     return false;
   }
 
-  sqlite3_exec(dbPtr, "begin;", 0, 0, 0);
+  const bool ownTransaction = sqlite3_get_autocommit(dbPtr) != 0;
+  if (ownTransaction && !sqlitePackage::execSql(dbPtr, "BEGIN")) return false;
   bool complete = true;
   for (hadmap::tx_object_geom_rel_vec::iterator iter = geom_rels.begin(); iter != geom_rels.end(); ++iter) {
     sqlite3_bind_int64(stmt, 1, iter->object_pkid);
@@ -1589,7 +1613,7 @@ bool sqliteOperation::insertObjectGeomRels(hadmap::tx_object_geom_rel_vec& geom_
     sqlite3_reset(stmt);
     iter->pkid = sqlitePackage::getLastInsertedRowid(dbPtr);
   }
-  sqlite3_exec(dbPtr, "commit;", 0, 0, 0);
+  if (ownTransaction) complete = finishWrite(dbPtr, complete);
 
   return complete;
 }
@@ -1629,7 +1653,8 @@ bool sqliteOperation::insertOdObjects(hadmap::tx_od_object_vec& od_object) {
     std::cerr << "failed to prepare insert object od table" << std::endl;
     return false;
   }
-  sqlite3_exec(dbPtr, "begin;", 0, 0, 0);
+  const bool ownTransaction = sqlite3_get_autocommit(dbPtr) != 0;
+  if (ownTransaction && !sqlitePackage::execSql(dbPtr, "BEGIN")) return false;
   // int index = sqlitePackage::getLastInsertedRowid(dbPtr);;
   int index = 0;
   bool complete = true;
@@ -1665,7 +1690,7 @@ bool sqliteOperation::insertOdObjects(hadmap::tx_od_object_vec& od_object) {
     sqlite3_clear_bindings(stmt);
     sqlite3_reset(stmt);
   }
-  sqlite3_exec(dbPtr, "commit;", 0, 0, 0);
+  if (ownTransaction) complete = finishWrite(dbPtr, complete);
   return complete;
 }
 

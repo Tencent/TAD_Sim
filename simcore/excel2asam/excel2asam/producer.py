@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # /*============================================================================
 # * \file producer.py
 # * \brief Define scene by Excel to generate scene file in OpenSCENARIO (.xosc)
@@ -15,6 +14,8 @@ from __future__ import annotations
 import argparse
 import sys
 import traceback
+from collections.abc import Iterator
+from contextlib import ExitStack
 from dataclasses import dataclass
 from datetime import datetime
 from multiprocessing.dummy import Pool as ThreadPool
@@ -27,15 +28,15 @@ from loguru import logger
 
 import excel2asam.exceptions as exp
 from excel2asam.apis.desktop_api import DesktopApi
-from excel2asam.config import settings
+from excel2asam.config import settings, use_settings
 from excel2asam.formater import Formater
 from excel2asam.generalize.generalizer import GeneralizeAll, ModelFilter, RuleFilter
 from excel2asam.map.map_manager import MapManager
 from excel2asam.map.mapper import RealMapper, VirtualMapper
 from excel2asam.openx.wrapper_xodr import GenXodr
 from excel2asam.openx.wrapper_xosc import GenXosc
-from excel2asam.utils import SceneFilter, deep_update_settings
 from excel2asam.parser import Parser
+from excel2asam.utils import SceneFilter, deep_update_settings
 
 
 @dataclass(order=True)
@@ -55,6 +56,11 @@ class _BaseProducer:
         self._total_concretes_original = 0
         self._total_virtual_map = 0
         self._total_invalid = 0
+        self._stream_func_ids: Set[str] = set()
+        self._stream_logic_ids: Set[str] = set()
+        self._stream_mapfiles: Set[str] = set()
+        self._stream_generated_mapfiles: Set[str] = set()
+        self._stream_xosc_count = 0
 
         #
         self._ini = 0
@@ -286,6 +292,159 @@ class _BaseProducer:
                 concrete_map_list.append(RealMapper(concrete_map, map_manager, param_map, self.scene_filter).process())
         # 拼接所有 concrete
         concrete = pd.concat(concrete_map_list, ignore_index=True)
+        return concrete
+
+    def _needs_streaming_precount(self) -> bool:
+        return False
+
+    def _should_use_streaming(self, logic: pd.DataFrame) -> bool:
+        if settings.sys.model.enable == 1:
+            logger.opt(lazy=True).warning("Model filter is enabled, streaming generation is disabled")
+            return False
+        threshold = int(settings.get("sys.generalized.stream_threshold", 100000))
+        return GeneralizeAll(logic).estimate_row_count() > threshold
+
+    def _stream_batch_size(self) -> int:
+        return max(int(settings.get("sys.generalized.stream_batch_size", 10000)), 1)
+
+    def _create_xodr_generator(self) -> GenXodr:
+        return GenXodr(
+            gen_folder=self.pathdir_output_xodr,
+            odrmajor=settings.get("sys.version.odrmajor", 1),
+            odrminor=settings.get("sys.version.odrminor", 5),
+        )
+
+    def _create_xosc_generator(self) -> GenXosc:
+        return GenXosc(
+            gen_folder=self.pathdir_output_xosc,
+            oscminor=settings.get("sys.version.oscminor", 0),
+            pathfile_catalogs=self._find_pathfile_catalogs(suffix="xosc"),
+        )
+
+    def _map_scenes_from_batch(self, concrete: pd.DataFrame) -> List[dict]:
+        return (
+            concrete.drop_duplicates([settings.sys.l0.cols.mapfile])
+            .apply(lambda x: x.dropna().to_dict(), axis=1)
+            .tolist()
+        )
+
+    def _update_stream_totals(self, concrete: pd.DataFrame, scene_filter: SceneFilter) -> None:
+        self._total_concretes += len(concrete)
+        self._stream_func_ids.update(concrete[settings.sys.generalized.cols.funcid].dropna().astype(str))
+        self._stream_logic_ids.update(concrete[settings.sys.generalized.cols.logicid].dropna().astype(str))
+        self._total_funcs = len(self._stream_func_ids)
+        self._total_logics = len(self._stream_logic_ids)
+        self._total_invalid = scene_filter.invalid_count
+
+        if self.virtual_real_is_virtual:
+            self._stream_mapfiles.update(
+                concrete[settings.sys.l0.cols.mapfile].dropna().astype(str)
+            )
+            self._total_virtual_map = len(self._stream_mapfiles)
+
+    def _iter_concrete_batches(
+        self,
+        logic: pd.DataFrame,
+        param: dict,
+        mapfiles_define: Set,
+        scene_filter: SceneFilter,
+        update_totals: bool,
+    ) -> Iterator[pd.DataFrame]:
+        generalized_batches = GeneralizeAll(logic).iter_batches(self._stream_batch_size())
+
+        def filtered_batches() -> Iterator[pd.DataFrame]:
+            for batch in generalized_batches:
+                if update_totals:
+                    self._total_concretes_original += len(batch)
+                filtered = RuleFilter(batch, scene_filter).process()
+                if not filtered.empty:
+                    yield filtered
+
+        if self.virtual_real_is_virtual:
+            for concrete in filtered_batches():
+                mapped = VirtualMapper(concrete).process()
+                if update_totals:
+                    self._update_stream_totals(mapped, scene_filter)
+                yield mapped
+            return
+
+        with ExitStack() as stack:
+            managers = {
+                mapfile: stack.enter_context(MapManager(self.pathdir_hadmap / mapfile))
+                for mapfile in mapfiles_define
+            }
+            for concrete in filtered_batches():
+                mapped_parts = []
+                for mapfile, group in concrete.groupby(settings.sys.generalized.cols.mapfile, sort=False):
+                    mapped = RealMapper(group, managers[mapfile], param[mapfile], scene_filter).process()
+                    if not mapped.empty:
+                        mapped_parts.append(mapped)
+                if mapped_parts:
+                    mapped_batch = pd.concat(mapped_parts, ignore_index=True)
+                    if update_totals:
+                        self._update_stream_totals(mapped_batch, scene_filter)
+                    yield mapped_batch
+
+    def _generate_xosc_batch(self, gxosc: GenXosc, concrete: pd.DataFrame) -> None:
+        concrete_xosc = concrete.apply(lambda x: x.dropna().to_dict(), axis=1).tolist()
+        for scene in concrete_xosc:
+            self._stream_xosc_count += 1
+            gxosc.generate(scene)
+            self.hook_send_scenarios_insert(scene, self._stream_xosc_count)
+            self.hook_send_status_monitor_cancle_to_exit(self._stream_xosc_count)
+
+    def _generate_streaming(self, logic: pd.DataFrame, param: dict, mapfiles_define: Set) -> None:
+        logger.opt(lazy=True).info("Use streaming generation")
+        self.scene_filter.store_invalids = False
+        self._stream_func_ids.clear()
+        self._stream_logic_ids.clear()
+        self._stream_mapfiles.clear()
+        self._stream_generated_mapfiles.clear()
+        self._stream_xosc_count = 0
+
+        if self._needs_streaming_precount():
+            map_scenes: dict[str, dict] = {}
+            has_valid_scene = False
+            for concrete in self._iter_concrete_batches(logic, param, mapfiles_define, self.scene_filter, True):
+                has_valid_scene = True
+                if self.virtual_real_is_virtual:
+                    for scene in self._map_scenes_from_batch(concrete):
+                        map_scenes.setdefault(scene[settings.sys.l0.cols.mapfile], scene)
+
+            if not has_valid_scene:
+                raise exp.AfterFilterEmptyError("After process logic scenarios, there is no valid data")
+
+            self.step4_ready_and_waiting(wait_time_sec=0.5)
+
+            if self.virtual_real_is_virtual:
+                gxodr = self._create_xodr_generator()
+                for scene in map_scenes.values():
+                    gxodr.generate(scene)
+                    self.hook_send_maps_insert(scene)
+
+            gxosc = self._create_xosc_generator()
+            mapping_filter = SceneFilter(store_invalids=False)
+            for concrete in self._iter_concrete_batches(logic, param, mapfiles_define, mapping_filter, False):
+                self._generate_xosc_batch(gxosc, concrete)
+            return
+
+        gxodr = self._create_xodr_generator() if self.virtual_real_is_virtual else None
+        gxosc = self._create_xosc_generator()
+        has_valid_scene = False
+
+        for concrete in self._iter_concrete_batches(logic, param, mapfiles_define, self.scene_filter, True):
+            has_valid_scene = True
+            if gxodr is not None:
+                for scene in self._map_scenes_from_batch(concrete):
+                    mapfile = scene[settings.sys.l0.cols.mapfile]
+                    if mapfile not in self._stream_generated_mapfiles:
+                        gxodr.generate(scene)
+                        self.hook_send_maps_insert(scene)
+                        self._stream_generated_mapfiles.add(mapfile)
+            self._generate_xosc_batch(gxosc, concrete)
+
+        if not has_valid_scene:
+            raise exp.AfterFilterEmptyError("After process logic scenarios, there is no valid data")
 
     def step3_get_concrete(self, logic: pd.DataFrame, param: dict, mapfiles_define: Set) -> pd.DataFrame:
         logger.opt(lazy=True).info("Process logic")
@@ -334,16 +493,8 @@ class _BaseProducer:
             return False
 
         # 生成 xodr 文件, 通过迭代器进行循环, 进而生成 xodr
-        gxodr = GenXodr(
-            gen_folder=self.pathdir_output_xodr,
-            odrmajor=settings.get("sys.version.odrmajor", 1),
-            odrminor=settings.get("sys.version.odrminor", 5),
-        )
-        concrete_map = (
-            concrete.drop_duplicates([settings.sys.l0.cols.mapfile])
-            .apply(lambda x: x.dropna().to_dict(), axis=1)
-            .tolist()
-        )
+        gxodr = self._create_xodr_generator()
+        concrete_map = self._map_scenes_from_batch(concrete)
 
         for scene in concrete_map:
             gxodr.generate(scene)
@@ -355,11 +506,7 @@ class _BaseProducer:
 
     def step6_generate_file_xosc(self, concrete: pd.DataFrame) -> None:
         # 生成 xosc 文件, 通过范围进行循环, 进而生成 xosc (用于控制外调接口性能)
-        gxosc = GenXosc(
-            gen_folder=self.pathdir_output_xosc,
-            oscminor=settings.get("sys.version.oscminor", 0),
-            pathfile_catalogs=self._find_pathfile_catalogs(suffix="xosc"),
-        )
+        gxosc = self._create_xosc_generator()
         concrete_xosc = concrete.apply(lambda x: x.dropna().to_dict(), axis=1).tolist()
         for count, scene in enumerate(concrete_xosc, start=1):
             gxosc.generate(scene)
@@ -369,18 +516,23 @@ class _BaseProducer:
         logger.opt(lazy=True).info(f"Finished xosc file {len(concrete_xosc)}")
 
     def generate_with_step(self) -> None:
-        # 读取并格式化所有 logic 场景 & 地图描述参数
-        logic, param = self.step1_get_logic_param()
-        # 获取 mapfiles_define
-        mapfiles_define = self.step2_get_mapfiles_define(logic, param)
-        # 获取全部 concrete 场景
-        concrete = self.step3_get_concrete(logic, param, mapfiles_define)
-        # 等待确认
-        self.step4_ready_and_waiting(wait_time_sec=0.5)
-        # 生成虚拟地图, 如果需要
-        self.step5_generate_file_xodr(concrete, self.virtual_real_is_virtual)
-        # 生成场景文件
-        self.step6_generate_file_xosc(concrete)
+        # 用户设置仅在本次生成期间生效, 避免污染后续运行
+        with use_settings({}):
+            # 读取并格式化所有 logic 场景 & 地图描述参数
+            logic, param = self.step1_get_logic_param()
+            # 获取 mapfiles_define
+            mapfiles_define = self.step2_get_mapfiles_define(logic, param)
+            if self._should_use_streaming(logic):
+                self._generate_streaming(logic, param, mapfiles_define)
+                return
+            # 获取全部 concrete 场景
+            concrete = self.step3_get_concrete(logic, param, mapfiles_define)
+            # 等待确认
+            self.step4_ready_and_waiting(wait_time_sec=0.5)
+            # 生成虚拟地图, 如果需要
+            self.step5_generate_file_xodr(concrete, self.virtual_real_is_virtual)
+            # 生成场景文件
+            self.step6_generate_file_xosc(concrete)
 
     def process(self) -> None:
         try:
@@ -456,6 +608,9 @@ class DesktopProducer(_BaseProducer):
         super().__post_init__()
         self.api = DesktopApi(self.pathdir_output_xosc)
 
+    def _needs_streaming_precount(self) -> bool:
+        return True
+
     def hook_send_maps_insert(self, scene: dict):
         self.api.send_maps_insert(str(self.pathdir_output_xodr / scene[settings.sys.l0.cols.mapfile]))
 
@@ -530,7 +685,7 @@ def parse_arguments() -> argparse.Namespace:
         "--input_mode",
         type=str,
         required=False,
-        choices=["excel", "feishu_bitable", "feishu_spreadsheet", "tencent_doc"],
+        choices=["excel", "feishu_bitable", "feishu_spreadsheet"],
         default="excel",
         help="Mode parameter, (default=excel) (optional)",
     )
@@ -566,7 +721,7 @@ def parse_arguments() -> argparse.Namespace:
         "--producer_mode",
         type=str,
         required=False,
-        choices=["local", "desktop", "cloud"],
+        choices=["local", "desktop"],
         default="local",
         help="Mode parameter, (default=local) (optional)",
     )

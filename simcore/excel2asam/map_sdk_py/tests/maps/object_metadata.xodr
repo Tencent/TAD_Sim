@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OpenDRIVE>
+  <header revMajor="1" revMinor="4" name="object_metadata" version="1"
+          north="0" south="0" east="0" west="0">
+    <geoReference>+proj=utm +zone=51 +ellps=WGS84 +datum=WGS84 +units=m +no_defs</geoReference>
+  </header>
+  <road id="10" junction="-1" length="100">
+    <planView>
+      <geometry s="0" x="0" y="0" hdg="0" length="100">
+        <line/>
+      </geometry>
+    </planView>
+    <lanes>
+      <laneSection s="0" singleSide="false">
+        <left>
+          <lane id="1" type="driving" level="false">
+            <link/>
+            <width sOffset="0" a="3.5" b="0" c="0" d="0"/>
+            <roadMark sOffset="0" type="solid" weight="standard" color="white" width="0.15"/>
+          </lane>
+        </left>
+        <center>
+          <lane id="0" type="none" level="false">
+            <link/>
+            <width sOffset="0" a="0" b="0" c="0" d="0"/>
+          </lane>
+        </center>
+        <right>
+          <lane id="-1" type="driving" level="false">
+            <link/>
+            <width sOffset="0" a="3.5" b="0" c="0" d="0"/>
+            <roadMark sOffset="0" type="broken" weight="standard" color="white" width="0.15"/>
+          </lane>
+          <lane id="-2" type="driving" level="false">
+            <link/>
+            <width sOffset="0" a="3.5" b="0" c="0" d="0"/>
+            <roadMark sOffset="0" type="solid" weight="standard" color="white" width="0.15"/>
+          </lane>
+        </right>
+      </laneSection>
+      <laneSection s="50" singleSide="false">
+        <left>
+          <lane id="1" type="driving" level="false">
+            <link/>
+            <width sOffset="0" a="3.5" b="0" c="0" d="0"/>
+            <roadMark sOffset="0" type="solid" weight="standard" color="white" width="0.15"/>
+          </lane>
+        </left>
+        <center>
+          <lane id="0" type="none" level="false">
+            <link/>
+            <width sOffset="0" a="0" b="0" c="0" d="0"/>
+          </lane>
+        </center>
+        <right>
+          <lane id="-1" type="driving" level="false">
+            <link/>
+            <width sOffset="0" a="3.5" b="0" c="0" d="0"/>
+            <roadMark sOffset="0" type="broken" weight="standard" color="white" width="0.15"/>
+          </lane>
+          <lane id="-2" type="driving" level="false">
+            <link/>
+            <width sOffset="0" a="3.5" b="0" c="0" d="0"/>
+            <roadMark sOffset="0" type="solid" weight="standard" color="white" width="0.15"/>
+          </lane>
+        </right>
+      </laneSection>
+    </lanes>
+    <objects>
+      <object id="201" s="20" t="1" type="pole" subtype="None" name="MetadataObject"
+              hdg="0.3" length="2" width="1" height="1.5" zOffset="0.2">
+        <userData code="b" value="two"/>
+        <userData code="a" value="one"/>
+        <userData code="b" value="ignored"/>
+        <userData code="标签🚗" value="车道🚗"/>
+        <validity fromLane="1" toLane="-2"/>
+        <markings>
+          <marking side="front" type="solid" color="yellow" width="0.18"/>
+          <marking side="rear" type="broken" color="red" width="0.9"/>
+        </markings>
+        <markings>
+          <marking side="left" type="solid" color="blue" width="0.4"/>
+        </markings>
+      </object>
+      <object id="202" s="30" t="-1" type="barrier" subtype="wall" name="RepeatMetadata"
+              length="2" width="1" height="1" zOffset="0">
+        <repeat s="30" length="12" distance="3" tStart="-1" tEnd="1"
+                widthStart="1.1" widthEnd="1.5" heightStart="0.2" heightEnd="0.4"
+                zOffsetStart="0.1" zOffsetEnd="0.3" lengthStart="2" lengthEnd="2.4"/>
+      </object>
+      <object id="203" s="35" t="-2" type="parkingSpace" name="车位🚗"
+              length="5" width="2.5" height="0">
+        <parkingSpace access="custom" restrictions="residents">
+          <marking side="front" type="solid" width="0.1" color="red"/>
+          <marking side="rear" type="broken" width="0.12" color="yellow"/>
+          <marking side="left" type="dotted" width="0.15" color="black"/>
+          <marking side="right" type="solid" width="0.2" color="green"/>
+          <marking side="front" type="dashed" width="0.25" color="blue"/>
+          <marking side="middle" type="solid" width="0.3" color="red"/>
+        </parkingSpace>
+        <validity fromLane="-1" toLane="-1"/>
+      </object>
+    </objects>
+    <signals>
+      <signal id="301" s="45" t="3" type="274" subtype="30" name="MetadataSignal"
+              dynamic="no" orientation="+" hOffset="0.25" pitch="0" roll="0"
+              width="0.6" height="0.6" zOffset="1.5" country="de" text="50" value="50">
+        <userData code="z" value="last"/>
+        <userData code="a" value="first"/>
+        <userData code="a" value="ignored"/>
+        <validity fromLane="0" toLane="1"/>
+      </signal>
+      <signal id="302" s="70" t="3" type="1000001" subtype="-1" name="DefaultSignal"
+              dynamic="yes" orientation="-" hOffset="0.5" pitch="0" roll="0"
+              width="0.8" height="0.4" zOffset="2.0" country="de" text=""/>
+      <signalReference id="301" s="55" t="1">
+        <validity fromLane="-2" toLane="-1"/>
+      </signalReference>
+    </signals>
+  </road>
+  <road id="11" junction="-1" length="100">
+    <planView>
+      <geometry s="0" x="20" y="0" hdg="0" length="100">
+        <line/>
+      </geometry>
+    </planView>
+    <lanes>
+      <laneSection s="0" singleSide="false">
+        <center>
+          <lane id="0" type="none" level="false">
+            <link/>
+            <width sOffset="0" a="0" b="0" c="0" d="0"/>
+          </lane>
+        </center>
+        <right>
+          <lane id="-1" type="driving" level="false">
+            <link/>
+            <width sOffset="0" a="3.5" b="0" c="0" d="0"/>
+            <roadMark sOffset="0" type="solid" weight="standard" color="white" width="0.15"/>
+          </lane>
+        </right>
+      </laneSection>
+    </lanes>
+    <objects>
+      <object id="204" s="20" t="0" type="parkingSpace" name="DefaultParking"
+              length="5" width="2.5" height="0">
+        <parkingSpace access="private"/>
+      </object>
+    </objects>
+    <signals>
+      <signalReference id="301" s="20" t="1">
+        <validity fromLane="-1" toLane="-1"/>
+      </signalReference>
+    </signals>
+  </road>
+</OpenDRIVE>

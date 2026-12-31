@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OpenDRIVE>
+  <header revMajor="1" revMinor="4" name="utm_near_origin" version="1"
+          north="0" south="0" east="0" west="0">
+    <geoReference>+proj=utm +zone=31 +ellps=WGS84 +datum=WGS84 +units=m +no_defs</geoReference>
+  </header>
+  <road id="1" junction="-1" length="100">
+    <planView>
+      <geometry s="0" x="166021.4431" y="0" hdg="0" length="100">
+        <line/>
+      </geometry>
+    </planView>
+    <elevationProfile/>
+    <lanes>
+      <laneSection s="0">
+        <center>
+          <lane id="0" type="none" level="false"/>
+        </center>
+        <right>
+          <lane id="-1" type="driving" level="false">
+            <width sOffset="0" a="3.5" b="0" c="0" d="0"/>
+          </lane>
+        </right>
+      </laneSection>
+    </lanes>
+  </road>
+</OpenDRIVE>

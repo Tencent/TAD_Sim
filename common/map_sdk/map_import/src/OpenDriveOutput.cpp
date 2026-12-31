@@ -7,11 +7,22 @@
 #include "OpenDriveOutput.h"
 #include <time.h>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <iostream>
 #include <map>
 #include <set>
 #include <sstream>
 #include <tuple>
+#ifdef _WIN32
+#  ifndef NOMINMAX
+#    define NOMINMAX
+#  endif
+#  include <windows.h>
+#else
+#  include <sys/stat.h>
+#  include <unistd.h>
+#endif
 
 #include <eigen3/Eigen/Eigen>
 #include "OpenDriveStruct.h"
@@ -304,19 +315,15 @@ bool Pt3CircleWithAngle(const hadmap::txPoint& pt1, const hadmap::txPoint& pt2, 
 }
 
 bool OpenDriveOutput::initFilePath(const char* filePath, bool replace) {
-  m_filePath = filePath;
+  doc.reset(new tinyxml2::XMLDocument);
   if (replace) {
-    doc = new tinyxml2::XMLDocument();
     tinyxml2::XMLDeclaration* tinyXmlDelare = doc->NewDeclaration();
     tinyxml2::XMLElement* _opendrive_ele = doc->NewElement("OpenDRIVE");
     doc->InsertFirstChild(tinyXmlDelare);
     doc->InsertEndChild(_opendrive_ele);
-  } else {
-    doc = new tinyxml2::XMLDocument();
-    doc->LoadFile(m_filePath);
   }
-  m_isInit = true;
-  return true;
+  m_isInit = replace || (doc->LoadFile(filePath) == tinyxml2::XML_SUCCESS && doc->FirstChildElement("OpenDRIVE"));
+  return m_isInit;
 }
 
 bool OpenDriveOutput::insertHeader(const hadmap::txPoint refPoint) {
@@ -331,7 +338,7 @@ bool OpenDriveOutput::insertHeader(const hadmap::txPoint refPoint) {
   ss << tm_t->tm_year + 1900 << "-" << tm_t->tm_mon + 1 << "-" << tm_t->tm_mday;
   _header->SetAttribute("date", std::string(ss.str()).c_str());
   _header->SetAttribute("north", std::to_string(refPoint.y).c_str());
-  _header->SetAttribute("sourth", std::to_string(refPoint.y).c_str());
+  _header->SetAttribute("south", std::to_string(refPoint.y).c_str());
   _header->SetAttribute("west", std::to_string(refPoint.x).c_str());
   _header->SetAttribute("east", std::to_string(refPoint.x).c_str());
   _header->SetAttribute("vendor", "");
@@ -765,6 +772,11 @@ bool OpenDriveOutput::updateRoads(const hadmap::txRoads& roads) {
   for (auto it : roads) {
     _roadpkidMap[it->getId()] = it;
   }
+  size_t matches = 0;
+  for (auto* road = doc->RootElement()->FirstChildElement("road"); road; road = road->NextSiblingElement("road")) {
+    matches += _roadpkidMap.count(road->Int64Attribute("id"));
+  }
+  if (matches != _roadpkidMap.size()) return false;
   tinyxml2::XMLElement* roadEle = doc->RootElement()->FirstChildElement("road");
   while (roadEle) {
     roadpkid roadid = roadEle->Int64Attribute("id");
@@ -1006,7 +1018,44 @@ bool OpenDriveOutput::specLaneLinks(const roadpkid roadid, hadmap::txLaneLinks& 
 }
 
 int OpenDriveOutput::saveFile(const char* filePath) {
-  if (doc != NULL) return doc->SaveFile(filePath);
+  if (!m_isInit || !filePath || !*filePath) return -1;
+  std::string tempPath;
+#ifdef _WIN32
+  const std::string target(filePath);
+  const auto slash = target.find_last_of("/\\");
+  const std::string directory = slash == std::string::npos ? "." : target.substr(0, slash + 1);
+  char tempFile[MAX_PATH];
+  if (!GetTempFileNameA(directory.c_str(), "odr", 0, tempFile)) return -1;
+  tempPath = tempFile;
+  auto* output = std::fopen(tempPath.c_str(), "wb");
+#else
+  struct stat targetStat;
+  const bool targetExists = stat(filePath, &targetStat) == 0;
+  if (targetExists && access(filePath, W_OK) != 0) return -1;
+  tempPath = std::string(filePath) + ".XXXXXX";
+  const int descriptor = mkstemp(&tempPath[0]);
+  if (descriptor < 0) return -1;
+  auto* output = fdopen(descriptor, "wb");
+  if (targetExists && output && fchmod(descriptor, targetStat.st_mode & 0777) != 0) {
+    std::fclose(output);
+    std::remove(tempPath.c_str());
+    return -1;
+  }
+  if (!output) close(descriptor);
+#endif
+  bool saved = false;
+  if (output) {
+    saved = doc->SaveFile(output) == tinyxml2::XML_SUCCESS && !std::ferror(output);
+    saved = std::fclose(output) == 0 && saved;
+  }
+  if (saved) {
+#ifdef _WIN32
+    if (MoveFileExA(tempPath.c_str(), filePath, MOVEFILE_REPLACE_EXISTING)) return tinyxml2::XML_SUCCESS;
+#else
+    if (std::rename(tempPath.c_str(), filePath) == 0) return tinyxml2::XML_SUCCESS;
+#endif
+  }
+  std::remove(tempPath.c_str());
   return -1;
 }
 

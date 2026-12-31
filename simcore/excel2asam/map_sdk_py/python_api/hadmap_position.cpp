@@ -24,7 +24,7 @@ Position& Position::operator=(const Position& k) {
 
 bool Position::operator==(const Position& other) const { return world == other.world && lane == other.lane; }
 
-bool Position::operator!() const { return world == PositionWorld() && lane == PositionLane(); }
+bool Position::operator!() const { return !world.isPresent() && !lane.isPresent(); }
 
 const Position Position::operator+(const Position& position) const {
   Position ret = *this;

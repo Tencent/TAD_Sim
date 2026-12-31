@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 # /*============================================================================
 # * \file wrapper_xosc.py
 # * \brief Generate xosc file conforming to OpenSCENARIO (V1.0.0) standard.
@@ -15,7 +14,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Union
+from typing import Any, Callable, Dict, List, Optional
 
 from loguru import logger
 from scenariogeneration import xosc
@@ -23,7 +22,7 @@ from scenariogeneration import xosc
 from excel2asam.config import settings
 from excel2asam.map.lib.hadmap_py import Waypoint
 from excel2asam.openx.wrapper_xosc_factory import CreatAction, CreatTrigger
-from excel2asam.utils import KAction, KEvent, KTrigger, check_add_suffix
+from excel2asam.utils import KAction, KEvent, KTrigger, check_add_suffix, validate_output_filename
 
 
 @dataclass(order=True)
@@ -272,8 +271,8 @@ class WrapperEntities:
     def set_entities(
         self,
         entityname: str,
-        entityobject: Union[xosc.CatalogReference, xosc.Vehicle, xosc.Pedestrian, xosc.MiscObject],
-        controller: Union[xosc.CatalogReference, xosc.Controller, None] = None,
+        entityobject: xosc.CatalogReference | xosc.Vehicle | xosc.Pedestrian | xosc.MiscObject,
+        controller: xosc.CatalogReference | xosc.Controller | None = None,
     ) -> None:
         # 构建
         self._wrapper_entities.add_scenario_object(entityname, entityobject, controller)
@@ -609,6 +608,7 @@ class GenXosc:
         # print("============== start =====================")
         # print(f"{scene['ConcreteId'] = } {scene[settings.sys.l0.cols.mapfile] = }")
         # print("============== end =====================")
+        filename = validate_output_filename(f"{scene[settings.sys.l0.cols.concreteid]}.xosc")
 
         # 创建 wrapper_pardecs
         wrapper_pardecs = WrapperPardecs()
@@ -658,7 +658,7 @@ class GenXosc:
 
         # 写入文件
         sce.write_xml(
-            filename=self.gen_folder / f"{scene[settings.sys.l0.cols.concreteid]}.xosc",
+            filename=self.gen_folder / filename,
             prettyprint=True,
             encoding="utf-8",
         )

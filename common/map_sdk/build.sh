@@ -10,7 +10,7 @@ do
 done
 
 if [ "$PROJ_NEW_API" = "TRUE" ]; then
-  BnewPROJ="-DPROJ_NEW_API"
+  BnewPROJ="-DPROJ_NEW_API=ON"
 fi
 
 # Setting build parmameters

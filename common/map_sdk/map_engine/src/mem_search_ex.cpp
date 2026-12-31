@@ -66,10 +66,10 @@ OpenDriveSearch::OpenDriveSearch(MAP_DATA_TYPE type, const std::string& path, bo
     mapPtr->insertJunctions(juncs);
     mapPtr->setHeader(header);
     mapPtr->indertRefPoint(point_ref);
+    this->initFile(path);
   } else {
     mapPtr.reset();
   }
-  this->initFile(path);
 }
 OpenDriveSearch::OpenDriveSearch(MAP_DATA_TYPE type, const std::string& path,
                                  std::vector<std::tuple<hadmap::txPoint, hadmap::txPoint>> map_range_list)
@@ -89,10 +89,7 @@ OpenDriveSearch::OpenDriveSearch(MAP_DATA_TYPE type, const std::string& path,
     mapPtr->setHeader(header);
     mapPtr->indertRefPoint(point_ref);
     txlog::printf("odr parse finish.\n");
-  } else {
-    mapPtr.reset(new txMap(COORD_WGS84));
   }
-  this->initFile(path);
 }
 
 OpenDriveSearch::~OpenDriveSearch() {}

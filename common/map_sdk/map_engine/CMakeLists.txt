@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.0)
 project(mapengine)
 
+if(MSVC)
+  add_compile_options(/utf-8)
+endif()
+
 set(mapdb_SOURCE_DIR "../mapdb")
 set(datamodel_SOURCE_DIR "../datamodel")
 set(transmission_SOURCE_DIR "../transmission")
